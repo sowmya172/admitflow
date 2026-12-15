@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 760" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b0d1f"/>
+      <stop offset="1" stop-color="#05060f"/>
+    </linearGradient>
+    <linearGradient id="core" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7c3aed"/>
+      <stop offset="1" stop-color="#0891b2"/>
+    </linearGradient>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 10 5 0 10z" fill="#9aa0c3"/>
+    </marker>
+    <style>
+      .box { fill: #12152c; stroke: #2c3160; stroke-width: 1.5; }
+      .kipps { fill: #0f2a24; stroke: #25d366; stroke-width: 1.5; }
+      .t { fill: #eef0ff; font-size: 15px; font-weight: 700; }
+      .s { fill: #9aa0c3; font-size: 12px; }
+      .l { fill: #c3c7e6; font-size: 11.5px; }
+      .line { stroke: #6b7199; stroke-width: 1.6; fill: none; marker-end: url(#a); }
+      .dash { stroke-dasharray: 5 5; }
+      .h { fill: #a78bfa; font-size: 12px; font-weight: 700; letter-spacing: 2px; }
+    </style>
+  </defs>
+  <rect width="1200" height="760" fill="url(#bg)"/>
+  <text x="40" y="48" fill="#eef0ff" font-size="24" font-weight="800">AdmitFlow · architecture</text>
+  <text x="40" y="72" class="s">Admission lead nurturing on Kipps.AI Contacts + WhatsApp Agent + Voice</text>
+
+  <!-- Sources -->
+  <text x="40" y="118" class="h">LEAD SOURCES</text>
+  <rect x="40" y="130" width="200" height="64" rx="14" class="box"/>
+  <text x="58" y="157" class="t">Enquiry website</text>
+  <text x="58" y="177" class="s">3-step form · consent</text>
+  <rect x="40" y="208" width="200" height="64" rx="14" class="box"/>
+  <text x="58" y="235" class="t">Ads / fairs / QR</text>
+  <text x="58" y="255" class="s">Meta, Google, Instagram</text>
+
+  <!-- Core -->
+  <rect x="330" y="110" width="440" height="430" rx="22" fill="url(#core)" opacity=".18"/>
+  <rect x="330" y="110" width="440" height="430" rx="22" fill="none" stroke="#7c5cff" stroke-width="1.5"/>
+  <text x="352" y="140" class="h">ADMITFLOW SERVER (Node.js)</text>
+
+  <rect x="352" y="156" width="396" height="58" rx="12" class="box"/>
+  <text x="370" y="181" class="t">REST API + validation</text>
+  <text x="370" y="200" class="s">/api/enquiries · /api/webhooks/kipps · rate limits</text>
+
+  <rect x="352" y="226" width="396" height="160" rx="12" class="box"/>
+  <text x="370" y="252" class="t">Workflow engine</text>
+  <text x="370" y="274" class="l">1 SAVE      → Kipps contact (custom fields + tags)</text>
+  <text x="370" y="294" class="l">2 ACTION    → WhatsApp AI agent qualifies (EN / HI / TE)</text>
+  <text x="370" y="314" class="l">   decide   → Hot · Warm · Cold · Silent · "talk to human"</text>
+  <text x="370" y="334" class="l">3 FOLLOW-UP → brochure → fee reminder → deadline nudge</text>
+  <text x="370" y="354" class="l">   escalate → counsellor + SLA → head counsellor</text>
+  <text x="370" y="374" class="l">   fallback → no reply ⇒ AI voice call</text>
+
+  <rect x="352" y="398" width="190" height="58" rx="12" class="box"/>
+  <text x="370" y="423" class="t">Scheduler</text>
+  <text x="370" y="442" class="s">persisted timed jobs</text>
+  <rect x="558" y="398" width="190" height="58" rx="12" class="box"/>
+  <text x="576" y="423" class="t">Live event bus</text>
+  <text x="576" y="442" class="s">Server-Sent Events</text>
+
+  <rect x="352" y="468" width="396" height="54" rx="12" class="box"/>
+  <text x="370" y="492" class="t">Store + Kipps API log</text>
+  <text x="370" y="510" class="s">leads, timeline, jobs, masked request log</text>
+
+  <!-- Kipps -->
+  <text x="860" y="118" class="h">KIPPS.AI</text>
+  <rect x="860" y="130" width="300" height="84" rx="14" class="kipps"/>
+  <text x="878" y="157" class="t">Contacts (CRM)</text>
+  <text x="878" y="177" class="s">POST / PATCH /api/v1/contacts/contacts/</text>
+  <text x="878" y="196" class="s">custom fields · tags · assignee · stage</text>
+
+  <rect x="860" y="228" width="300" height="104" rx="14" class="kipps"/>
+  <text x="878" y="255" class="t">Campaign workflow (WhatsApp)</text>
+  <text x="878" y="275" class="s">POST /campaign/webhook/{uuid}/inbound/</text>
+  <text x="878" y="294" class="s">POST /campaign/webhook/{uuid}/{node}/inbound/</text>
+  <text x="878" y="313" class="s">AI agent + follow-up template nodes</text>
+
+  <rect x="860" y="346" width="300" height="70" rx="14" class="kipps"/>
+  <text x="878" y="373" class="t">Voice campaign</text>
+  <text x="878" y="393" class="s">no-reply fallback call</text>
+
+  <rect x="860" y="430" width="300" height="70" rx="14" class="kipps"/>
+  <text x="878" y="457" class="t">Conversations</text>
+  <text x="878" y="477" class="s">GET /integrations/whatsapp-conversation…</text>
+
+  <!-- People -->
+  <text x="40" y="330" class="h">PEOPLE</text>
+  <rect x="40" y="342" width="200" height="64" rx="14" class="box"/>
+  <text x="58" y="369" class="t">Student</text>
+  <text x="58" y="389" class="s">WhatsApp + phone</text>
+  <rect x="40" y="420" width="200" height="64" rx="14" class="box"/>
+  <text x="58" y="447" class="t">Counsellors</text>
+  <text x="58" y="467" class="s">WhatsApp alerts</text>
+
+  <!-- Console -->
+  <rect x="330" y="580" width="440" height="120" rx="18" class="box"/>
+  <text x="352" y="610" class="h">COUNSELLOR CONSOLE</text>
+  <text x="352" y="636" class="l">KPIs · funnel · AI scoring · live activity feed</text>
+  <text x="352" y="656" class="l">Pipeline board · lead journey · WhatsApp preview</text>
+  <text x="352" y="676" class="l">Follow-up queue · Kipps API log · one-click actions</text>
+
+  <!-- arrows -->
+  <path class="line" d="M240 162 H330"/>
+  <path class="line" d="M240 240 H300 V180 H330"/>
+  <path class="line" d="M748 172 H860"/>
+  <path class="line" d="M748 290 H860"/>
+  <path class="line" d="M748 370 H800 V381 H860"/>
+  <path class="line dash" d="M860 465 H790 V350 H748"/>
+  <path class="line dash" d="M1010 332 V346"/>
+  <path class="line" d="M860 300 Q 600 620 240 374"/>
+  <path class="line" d="M860 390 Q 560 700 240 394"/>
+  <path class="line" d="M352 356 H290 V452 H240"/>
+  <path class="line" d="M550 522 V580"/>
+  <text x="784" y="164" class="s">save</text>
+  <text x="784" y="282" class="s">trigger</text>
+  <text x="790" y="445" class="s">replies / results</text>
+  <text x="560" y="560" class="s">SSE</text>
+  <text x="560" y="600" class="s"></text>
+</svg>

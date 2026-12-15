@@ -1,0 +1,26 @@
+{
+  "name": "admitflow",
+  "version": "1.0.0",
+  "description": "WhatsApp-first admission lead nurturing engine built on Kipps.AI Contacts + WhatsApp Agent",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "setup:kipps": "node scripts/setup-kipps.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "kipps",
+    "whatsapp",
+    "crm",
+    "admissions",
+    "lead-nurturing"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "express": "^4.21.2"
+  }
+}

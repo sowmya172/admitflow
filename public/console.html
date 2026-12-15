@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AdmitFlow · Counsellor Console</title>
+  <link rel="icon" href="/img/logo.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+Devanagari:wght@400;600&family=Noto+Sans+Telugu:wght@400;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/console.css" />
+</head>
+<body class="console">
+  <div class="aurora dim" aria-hidden="true"><span></span><span></span><span></span></div>
+  <div class="noise" aria-hidden="true"></div>
+
+  <div class="app">
+    <aside class="sidebar">
+      <a class="side-brand" href="/console">
+        <img src="/img/logo.svg" alt="" width="36" height="36" />
+        <div>
+          <div class="side-title">AdmitFlow</div>
+          <div class="side-sub" data-institute>Admissions</div>
+        </div>
+      </a>
+
+      <nav class="side-nav">
+        <button class="nav-item active" data-view="overview"><span data-icon="grid"></span>Overview</button>
+        <button class="nav-item" data-view="pipeline"><span data-icon="columns"></span>Pipeline <b class="count" id="navLeads">0</b></button>
+        <button class="nav-item" data-view="followups"><span data-icon="clock"></span>Follow-ups <b class="count" id="navJobs">0</b></button>
+        <button class="nav-item" data-view="kipps"><span data-icon="terminal"></span>Kipps API <b class="count live" id="navApi">0</b></button>
+      </nav>
+
+      <div class="side-section">Counsellors</div>
+      <div class="counsellors" id="counsellors"></div>
+
+      <div class="mode-card" id="modeCard">
+        <div class="mode-row"><span class="pulse-dot"></span><b id="modeTitle">Demo mode</b></div>
+        <p id="modeText">Kipps calls are simulated and logged. Add your API key in .env to go live.</p>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <button class="icon-btn menu-btn" id="menuBtn" aria-label="Menu"><span data-icon="menu"></span></button>
+        <div class="top-title">
+          <h1 id="viewTitle">Overview</h1>
+          <p id="viewSub">Live view of every admission enquiry, conversation and follow-up</p>
+        </div>
+        <div class="search">
+          <span data-icon="search"></span>
+          <input id="search" type="search" placeholder="Search leads, city, course…" autocomplete="off" />
+          <kbd>/</kbd>
+        </div>
+        <div class="live-pill" id="livePill"><span class="pulse-dot"></span> Live</div>
+        <div class="sim-group" id="simGroup">
+          <button class="btn btn-primary btn-sm" id="simBtn"><span data-icon="play"></span>Simulate enquiries</button>
+          <button class="btn btn-ghost btn-sm" id="resetBtn" title="Clear demo data"><span data-icon="refresh"></span></button>
+        </div>
+        <a class="btn btn-ghost btn-sm" href="/" target="_blank" rel="noopener"><span data-icon="external"></span>Enquiry page</a>
+      </header>
+
+      <!-- OVERVIEW -->
+      <section class="view active" id="view-overview">
+        <div class="kpis">
+          <article class="kpi k-violet" style="--i:0">
+            <div class="kpi-top"><span class="kpi-icon" data-icon="users"></span><span class="kpi-label">Enquiries</span></div>
+            <div class="kpi-value" id="kTotal">0</div>
+            <svg class="spark" id="sparkTotal" viewBox="0 0 120 34" preserveAspectRatio="none"></svg>
+          </article>
+          <article class="kpi k-cyan" style="--i:1">
+            <div class="kpi-top"><span class="kpi-icon" data-icon="message"></span><span class="kpi-label">Replied on WhatsApp</span></div>
+            <div class="kpi-value"><span id="kReplied">0</span><small id="kRepliedPct">0%</small></div>
+            <div class="kpi-bar"><span id="kRepliedBar"></span></div>
+          </article>
+          <article class="kpi k-hot" style="--i:2">
+            <div class="kpi-top"><span class="kpi-icon" data-icon="flame"></span><span class="kpi-label">Hot leads</span></div>
+            <div class="kpi-value" id="kHot">0</div>
+            <div class="kpi-foot">routed to counsellors in &lt;1s</div>
+          </article>
+          <article class="kpi k-green" style="--i:3">
+            <div class="kpi-top"><span class="kpi-icon" data-icon="trophy"></span><span class="kpi-label">Applied</span></div>
+            <div class="kpi-value"><span id="kApplied">0</span><small id="kConv">0%</small></div>
+            <div class="kpi-bar green"><span id="kAppliedBar"></span></div>
+          </article>
+          <article class="kpi k-warm" style="--i:4">
+            <div class="kpi-top"><span class="kpi-icon" data-icon="bell"></span><span class="kpi-label">Follow-ups sent</span></div>
+            <div class="kpi-value" id="kFollow">0</div>
+            <div class="kpi-foot"><span id="kPending">0</span> scheduled</div>
+          </article>
+          <article class="kpi k-pink" style="--i:5">
+            <div class="kpi-top"><span class="kpi-icon" data-icon="phone"></span><span class="kpi-label">Voice fallbacks</span></div>
+            <div class="kpi-value" id="kVoice">0</div>
+            <div class="kpi-foot"><span id="kEsc">0</span> human escalations</div>
+          </article>
+        </div>
+
+        <div class="grid-2">
+          <article class="panel">
+            <header class="panel-head"><h3>Conversion funnel</h3><span class="chip violet">live</span></header>
+            <div class="funnel" id="funnel"></div>
+          </article>
+          <article class="panel">
+            <header class="panel-head"><h3>AI lead scoring</h3><span class="chip" id="avgResp">avg first reply —</span></header>
+            <div class="donut-wrap">
+              <svg class="donut" viewBox="0 0 120 120" id="donut">
+                <circle class="donut-bg" cx="60" cy="60" r="46" />
+              </svg>
+              <div class="donut-center"><b id="donutTotal">0</b><span>qualified</span></div>
+              <ul class="legend" id="legend"></ul>
+            </div>
+            <div class="lang-split" id="langSplit"></div>
+          </article>
+        </div>
+
+        <div class="grid-2 tall">
+          <article class="panel">
+            <header class="panel-head"><h3>Live activity</h3><span class="chip success"><span class="pulse-dot"></span>streaming</span></header>
+            <ul class="feed" id="feed"></ul>
+          </article>
+          <article class="panel">
+            <header class="panel-head"><h3>Next automated follow-ups</h3><button class="link-btn" data-goto="followups">View all →</button></header>
+            <ul class="upcoming" id="upcoming"></ul>
+          </article>
+        </div>
+      </section>
+
+      <!-- PIPELINE -->
+      <section class="view" id="view-pipeline">
+        <div class="board" id="board"></div>
+      </section>
+
+      <!-- FOLLOW-UPS -->
+      <section class="view" id="view-followups">
+        <div class="filters" id="jobFilters">
+          <button class="filter active" data-filter="pending">Scheduled</button>
+          <button class="filter" data-filter="done">Sent</button>
+          <button class="filter" data-filter="skipped">Skipped</button>
+          <button class="filter" data-filter="all">All</button>
+        </div>
+        <div class="panel table-panel">
+          <table class="table">
+            <thead><tr><th>Lead</th><th>Automation</th><th>When</th><th>Status</th></tr></thead>
+            <tbody id="jobTable"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- KIPPS -->
+      <section class="view" id="view-kipps">
+        <div class="kipps-grid">
+          <article class="panel endpoints">
+            <header class="panel-head"><h3>Kipps endpoints in use</h3><span class="chip" id="apiTotal">0 calls</span></header>
+            <ul id="endpointList" class="endpoint-list"></ul>
+            <div class="kipps-note">
+              <span data-icon="shield"></span>
+              Phone numbers and emails are masked in this log. Every contact, stage change and WhatsApp/voice trigger goes through these endpoints.
+            </div>
+          </article>
+          <article class="panel terminal">
+            <header class="term-head">
+              <span class="dots"><i></i><i></i><i></i></span>
+              <span class="term-title" id="termTitle">backend.kipps.ai</span>
+              <span class="chip" id="termMode">demo</span>
+            </header>
+            <ul class="term-body" id="apiLog"></ul>
+          </article>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Lead drawer -->
+  <div class="scrim" id="scrim"></div>
+  <aside class="drawer" id="drawer" aria-hidden="true">
+    <div class="drawer-inner" id="drawerBody"></div>
+  </aside>
+
+  <!-- Voice call card -->
+  <div class="voice-card" id="voiceCard" hidden>
+    <div class="voice-rings"><span></span><span></span><span></span><div class="voice-icon" data-icon="phone"></div></div>
+    <div class="voice-text">
+      <div class="voice-label" id="voiceLabel">Voice agent calling…</div>
+      <div class="voice-name" id="voiceName"></div>
+      <div class="wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    </div>
+  </div>
+
+  <div class="toasts" id="toasts"></div>
+
+  <div class="lock" id="lock" hidden>
+    <form class="lock-card" id="lockForm">
+      <span data-icon="lock"></span>
+      <h2>Counsellor console</h2>
+      <p>Enter the admin token to continue.</p>
+      <input type="password" id="lockInput" placeholder="Admin token" autocomplete="current-password" />
+      <button class="btn btn-primary" type="submit">Unlock</button>
+    </form>
+  </div>
+
+  <script src="/js/shared.js"></script>
+  <script src="/js/console.js"></script>
+</body>
+</html>

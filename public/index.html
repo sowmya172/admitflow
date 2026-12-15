@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Admissions 2027 · Enquire on WhatsApp</title>
+  <meta name="description" content="Enquire about admissions and get answers on WhatsApp in English, Hindi or Telugu within seconds." />
+  <link rel="icon" href="/img/logo.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=Noto+Sans+Devanagari:wght@400;600&family=Noto+Sans+Telugu:wght@400;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/landing.css" />
+</head>
+<body class="landing">
+  <canvas id="stars" aria-hidden="true"></canvas>
+  <div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
+  <div class="grid-overlay" aria-hidden="true"></div>
+  <div class="noise" aria-hidden="true"></div>
+  <div class="cursor-glow" aria-hidden="true"></div>
+
+  <header class="nav">
+    <a class="brand" href="/">
+      <img src="/img/logo.svg" alt="" width="34" height="34" />
+      <span class="brand-name" data-institute>Nova Institute of Technology</span>
+    </a>
+    <div class="nav-pill"><span class="pulse-dot"></span> Admissions open · <span data-first-intake>July 2027</span></div>
+    <a class="nav-link" href="/console">Counsellor console <span class="arrow">→</span></a>
+  </header>
+
+  <main class="hero">
+    <section class="hero-copy">
+      <div class="eyebrow reveal"><span class="eyebrow-icon" data-icon="zap"></span> AI admissions desk · replies in under 10 seconds</div>
+      <h1 class="reveal">Your seat is one<br /><span class="grad-text">WhatsApp</span> away.</h1>
+      <p class="lead reveal">
+        Tell us what you want to study. Our admissions assistant messages you on WhatsApp in
+        <span class="rotator" aria-live="polite"><span class="rotator-word">English</span></span>,
+        answers every question about fees, scholarships and placements, and books your call with a counsellor.
+      </p>
+
+      <div class="stats reveal">
+        <div class="stat">
+          <div class="stat-num"><span data-count="94">0</span>%</div>
+          <div class="stat-label">Placement rate</div>
+        </div>
+        <div class="stat">
+          <div class="stat-num"><span data-count="120">0</span>+</div>
+          <div class="stat-label">Hiring partners</div>
+        </div>
+        <div class="stat">
+          <div class="stat-num">₹<span data-count="18">0</span>L</div>
+          <div class="stat-label">Highest package</div>
+        </div>
+      </div>
+
+      <div class="trust reveal">
+        <div class="avatars">
+          <span style="--h: 262">AR</span><span style="--h: 190">SK</span><span style="--h: 330">PN</span><span style="--h: 150">VM</span>
+        </div>
+        <div>
+          <div class="stars-row">★★★★★</div>
+          <div class="trust-text"><b>2,400+ students</b> guided on WhatsApp this season</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card-zone">
+      <div class="float-badge fb-1"><span data-icon="message"></span> Reply in 8s</div>
+      <div class="float-badge fb-2"><span data-icon="globe"></span> हिंदी · తెలుగు · English</div>
+      <div class="float-badge fb-3"><span data-icon="shield"></span> No spam, ever</div>
+
+      <div class="tilt" id="tilt">
+        <form id="enquiry" class="glass-card" novalidate autocomplete="on">
+          <div class="card-head">
+            <div>
+              <div class="card-kicker">Free admission guidance</div>
+              <h2>Start your enquiry</h2>
+            </div>
+            <div class="step-count"><span id="stepNow">1</span>/3</div>
+          </div>
+
+          <ol class="steps" aria-label="Progress">
+            <li class="active" data-step-dot="1"><span>1</span> You</li>
+            <li data-step-dot="2"><span>2</span> Program</li>
+            <li data-step-dot="3"><span>3</span> Preferences</li>
+          </ol>
+          <div class="progress"><div class="progress-bar" id="progressBar"></div></div>
+
+          <div class="step-viewport">
+            <fieldset class="step active" data-step="1">
+              <legend class="sr-only">Your details</legend>
+              <label class="field">
+                <span class="field-icon" data-icon="user"></span>
+                <input name="name" type="text" placeholder=" " autocomplete="name" maxlength="60" required />
+                <span class="field-label">Full name</span>
+              </label>
+              <label class="field phone-field">
+                <span class="field-icon" data-icon="phone"></span>
+                <span class="prefix">+91</span>
+                <input name="phone" type="tel" inputmode="numeric" placeholder=" " autocomplete="tel-national" maxlength="11" required />
+                <span class="field-label">WhatsApp number</span>
+              </label>
+              <label class="field">
+                <span class="field-icon" data-icon="mail"></span>
+                <input name="email" type="email" placeholder=" " autocomplete="email" maxlength="120" />
+                <span class="field-label">Email <em>(optional)</em></span>
+              </label>
+              <label class="field">
+                <span class="field-icon" data-icon="pin"></span>
+                <input name="city" type="text" placeholder=" " list="cities" maxlength="60" autocomplete="address-level2" />
+                <span class="field-label">City</span>
+              </label>
+              <datalist id="cities">
+                <option value="Hyderabad"></option><option value="Vijayawada"></option><option value="Visakhapatnam"></option>
+                <option value="Warangal"></option><option value="Bengaluru"></option><option value="Chennai"></option>
+                <option value="Pune"></option><option value="Delhi"></option><option value="Lucknow"></option><option value="Jaipur"></option>
+              </datalist>
+            </fieldset>
+
+            <fieldset class="step" data-step="2">
+              <legend class="step-title">Which program are you interested in?</legend>
+              <div class="course-grid" id="courseGrid"></div>
+            </fieldset>
+
+            <fieldset class="step" data-step="3">
+              <legend class="step-title">When do you want to join?</legend>
+              <div class="pill-row" id="intakeRow"></div>
+
+              <div class="step-title second">Chat with us in</div>
+              <div class="lang-row" id="langRow"></div>
+
+              <label class="consent">
+                <input type="checkbox" name="consent" />
+                <span class="box">✓</span>
+                <span>I agree to receive admission updates on WhatsApp and a call from a counsellor. Reply STOP anytime.</span>
+              </label>
+            </fieldset>
+          </div>
+
+          <div class="form-error" id="formError" role="alert"></div>
+
+          <div class="card-actions">
+            <button type="button" class="btn btn-ghost" id="backBtn" hidden><span data-icon="arrowLeft"></span>Back</button>
+            <button type="button" class="btn btn-primary grow" id="nextBtn">Continue <span data-icon="arrowRight"></span></button>
+            <button type="submit" class="btn btn-primary grow" id="submitBtn" hidden>
+              <span class="btn-label">Get details on WhatsApp</span>
+              <span class="spinner" aria-hidden="true"></span>
+            </button>
+          </div>
+          <p class="fine-print"><span data-icon="lock"></span> Your details go only to our admissions team.</p>
+        </form>
+
+        <div class="glass-card success-card" id="success" hidden>
+          <div class="success-check">
+            <svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24" /><path d="M15 27l7 7 15-16" /></svg>
+          </div>
+          <h2 class="success-title">Check your WhatsApp!</h2>
+          <p class="success-sub">Aria, our admissions assistant, is messaging you right now.</p>
+
+          <div class="mini-phone">
+            <div class="mini-phone-head">
+              <div class="mini-avatar">A</div>
+              <div>
+                <div class="mini-name">Aria · Admissions</div>
+                <div class="mini-status" id="miniStatus">typing…</div>
+              </div>
+            </div>
+            <div class="mini-chat" id="miniChat"></div>
+          </div>
+
+          <div class="success-actions">
+            <button class="btn btn-ghost" id="againBtn" type="button">New enquiry</button>
+            <a class="btn btn-primary" href="/console">See it in the console <span data-icon="external"></span></a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <section class="how">
+    <div class="how-head reveal">
+      <div class="eyebrow center"><span class="eyebrow-icon" data-icon="spark"></span> How it works</div>
+      <h2>From enquiry to admission, <span class="grad-text">on autopilot</span></h2>
+    </div>
+    <div class="how-track">
+      <div class="how-line"><span></span></div>
+      <article class="how-step reveal" style="--d: 0s">
+        <div class="how-icon"><span data-icon="database"></span></div>
+        <h3>Enquiry saved</h3>
+        <p>Your details land in our CRM with your course, city and intake, tagged and ready.</p>
+      </article>
+      <article class="how-step reveal" style="--d: 0.12s">
+        <div class="how-icon"><span data-icon="message"></span></div>
+        <h3>AI chats on WhatsApp</h3>
+        <p>Three quick questions in your language so we understand exactly what you need.</p>
+      </article>
+      <article class="how-step reveal" style="--d: 0.24s">
+        <div class="how-icon"><span data-icon="bell"></span></div>
+        <h3>Smart follow-ups</h3>
+        <p>Brochure, scholarship reminders and deadline alerts arrive right when they matter.</p>
+      </article>
+      <article class="how-step reveal" style="--d: 0.36s">
+        <div class="how-icon"><span data-icon="headset"></span></div>
+        <h3>Counsellor call</h3>
+        <p>Ready to apply? A real counsellor calls you within 15 minutes. Busy? We call you back.</p>
+      </article>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <span>© 2026 <span data-institute>Nova Institute of Technology</span></span>
+    <span class="dot">•</span>
+    <span>Admissions desk powered by Kipps.AI Contacts &amp; WhatsApp Agent</span>
+  </footer>
+
+  <script src="/js/shared.js"></script>
+  <script src="/js/landing.js"></script>
+</body>
+</html>
