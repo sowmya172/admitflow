@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
-    "setup:kipps": "node scripts/setup-kipps.js"
+    "setup:kipps": "node scripts/setup-kipps.js",
+    "check": "node scripts/selftest.js"
   },
   "engines": {
     "node": ">=18"

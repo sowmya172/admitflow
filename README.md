@@ -157,6 +157,14 @@ npm start
 | `http://localhost:4000/` | Student enquiry page |
 | `http://localhost:4000/console` | Counsellor console |
 
+### Checking that everything works
+
+```bash
+npm run check
+```
+
+Runs every path (hot, warm, cold, silent, human handoff, STOP, Hindi answers, follow-ups, voice fallback, SLA escalation) against a temporary server with short timers, then confirms the Kipps API key in `.env` is accepted. Your own data is not touched.
+
 ### Demo mode vs live mode
 
 - **Demo mode** (no `KIPPS_API_KEY`): every Kipps request is still built exactly as in production and shown in the Kipps API log, but answered locally. Click **Simulate enquiries** to create students with hot / warm / cold / silent personas in all three languages, or open any lead and reply as the student from the WhatsApp preview.

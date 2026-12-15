@@ -1,1 +1,728 @@
-i need to 
+// The nurture workflow: SAVE → AI ACTION → FOLLOW-UP, with escalation.
+//
+//   enquiry ──► Kipps contact ──► WhatsApp agent qualifies ──┬─ Hot  ─► counsellor + SLA watch
+//                                                           ├─ Warm ─► brochure → fee reminder → deadline nudge
+//                                                           ├─ Cold ─► soft close → re-engage → lost
+//                                                           └─ silent ─► voice call fallback
+const config = require('./config');
+const store = require('./store');
+const events = require('./events');
+const kipps = require('./kipps');
+const { render } = require('./messages');
+const qualifier = require('./qualifier');
+
+const STAGES = {
+  NEW: 'New Enquiry',
+  CONTACTED: 'WhatsApp Sent',
+  QUALIFYING: 'Qualifying',
+  COUNSELLOR: 'Counsellor Assigned',
+  NURTURING: 'Nurturing',
+  COLD: 'Cold · Re-engage',
+  VOICE: 'Voice Follow-up',
+  APPLIED: 'Applied',
+  LOST: 'Lost',
+};
+const CLOSED = new Set(['APPLIED', 'LOST']);
+const CONVERSATIONAL = new Set(['greet', 'q1', 'q2', 'q3', 'invalid']);
+
+const FOLLOWUP_NODES = {
+  brochure: 'brochure',
+  voiceWarm: 'brochure',
+  fee: 'feeReminder',
+  deadline: 'deadline',
+  reengage: 'reengage',
+};
+
+const JOB_LABELS = {
+  NO_REPLY_CHECK: 'No-reply check → voice fallback',
+  SEND_BROCHURE: 'Follow-up · Brochure',
+  FEE_REMINDER: 'Follow-up · Fee & scholarship reminder',
+  DEADLINE_NUDGE: 'Follow-up · Deadline nudge',
+  COUNSELLOR_SLA: 'Counsellor SLA check',
+  COLD_REENGAGE: 'Follow-up · Re-engagement',
+  FINAL_TIMEOUT: 'Final timeout → mark lost',
+  VOICE_OUTCOME: 'Voice call result',
+};
+
+let simulator = null;
+const sim = () => (simulator ||= require('./simulator'));
+
+// ── helpers ─────────────────────────────────────────────────────────
+
+const now = () => Date.now();
+
+function normalisePhone(raw) {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (digits.length === 10) return `+91${digits}`;
+  if (digits.length === 12 && digits.startsWith('91')) return `+${digits}`;
+  return digits ? `+${digits}` : '';
+}
+
+function publicLead(lead) {
+  return lead;
+}
+
+function touch(lead) {
+  lead.updatedAt = now();
+  store.persist();
+  events.emit('lead', publicLead(lead));
+}
+
+function timeline(lead, type, title, detail = '') {
+  lead.timeline.push({ at: now(), type, title, detail });
+}
+
+function activity(lead, icon, text, tone = 'neutral') {
+  const item = { id: store.id('act'), at: now(), leadId: lead.id, leadName: lead.name, icon, text, tone };
+  store.addActivity(item);
+  events.emit('activity', item);
+}
+
+function addTag(lead, tag) {
+  if (!lead.tags.includes(tag)) lead.tags.push(tag);
+}
+function removeTags(lead, tags) {
+  lead.tags = lead.tags.filter((t) => !tags.includes(t));
+}
+
+function vars(lead) {
+  return {
+    name: lead.name.split(' ')[0],
+    course: lead.courseName,
+    institute: config.institute,
+    intake: lead.intake,
+    counsellor: lead.counsellor?.name || 'our counsellor',
+    brochure: config.brochureUrl,
+    apply: config.applyUrl,
+  };
+}
+
+function pushMessage(lead, from, text, extra = {}) {
+  const message = { id: store.id('msg'), from, text, at: now(), ...extra };
+  lead.messages.push(message);
+  events.emit('message', { leadId: lead.id, message });
+  return message;
+}
+
+async function syncKipps(lead, label) {
+  try {
+    lead.kippsContactId = await kipps.updateContact(lead, label);
+    lead.kippsSyncedAt = now();
+    lead.kippsError = null;
+  } catch (err) {
+    lead.kippsError = err.message;
+    timeline(lead, 'error', 'Kipps sync failed', err.message);
+  }
+}
+
+async function setStage(lead, stage, reason) {
+  if (lead.stage === stage) return;
+  const from = lead.stageLabel;
+  lead.stage = stage;
+  lead.stageLabel = STAGES[stage];
+  timeline(lead, 'stage', `Stage: ${from} → ${STAGES[stage]}`, reason);
+  await syncKipps(lead, `Stage change → ${STAGES[stage]}`);
+  touch(lead);
+}
+
+// Send a WhatsApp message through the Kipps agent.
+// Conversational turns are owned by the Kipps agent in live mode, so we only
+// push follow-ups (which enter the campaign at their own node).
+async function say(lead, key, { label } = {}) {
+  const text = render(lead.language, key, vars(lead));
+  const isOutbound = !CONVERSATIONAL.has(key);
+
+  if (isOutbound) {
+    try {
+      await kipps.triggerCampaign(lead, {
+        node: config.kipps.nodes[FOLLOWUP_NODES[key]] || config.kipps.nodes.message || '',
+        label: label || `WhatsApp follow-up: ${key}`,
+        extra: { followup: key, message: text },
+      });
+    } catch (err) {
+      timeline(lead, 'error', `Could not send "${key}" via Kipps`, err.message);
+    }
+  }
+
+  if (kipps.live && CONVERSATIONAL.has(key)) return null;
+  const message = pushMessage(lead, 'agent', text, { key, via: kipps.live ? 'kipps' : 'demo' });
+  touch(lead);
+  if (!kipps.live && lead.demo?.autopilot) sim().onAgentMessage(lead, key);
+  return message;
+}
+
+// ── scheduling ──────────────────────────────────────────────────────
+
+function schedule(lead, type, delayMs) {
+  const job = {
+    id: store.id('job'),
+    leadId: lead.id,
+    leadName: lead.name,
+    type,
+    label: JOB_LABELS[type] || type,
+    createdAt: now(),
+    runAt: now() + delayMs,
+    status: 'pending',
+  };
+  store.addJob(job);
+  events.emit('job', job);
+  return job;
+}
+
+function cancelJobs(lead, types = null) {
+  for (const job of store.jobs()) {
+    if (job.leadId === lead.id && job.status === 'pending' && (!types || types.includes(job.type))) {
+      job.status = 'cancelled';
+      events.emit('job', job);
+    }
+  }
+  store.persist();
+}
+
+let ticking = false;
+async function tick() {
+  if (ticking) return;
+  ticking = true;
+  try {
+    const due = store.jobs().filter((j) => j.status === 'pending' && j.runAt <= now());
+    for (const job of due) {
+      job.status = 'running';
+      const lead = store.lead(job.leadId);
+      let outcome = 'done';
+      try {
+        outcome = lead ? (await runJob(job, lead)) || 'done' : 'skipped';
+      } catch (err) {
+        console.error('[engine] job failed', job.type, err);
+        outcome = 'failed';
+      }
+      job.status = outcome;
+      job.finishedAt = now();
+      events.emit('job', job);
+    }
+    store.pruneJobs();
+    store.persist();
+  } finally {
+    ticking = false;
+  }
+}
+
+async function runJob(job, lead) {
+  switch (job.type) {
+    case 'NO_REPLY_CHECK':
+      if (lead.lastStudentReplyAt || lead.stage !== 'CONTACTED') return 'skipped';
+      await voiceFallback(lead);
+      return 'done';
+
+    case 'SEND_BROCHURE':
+      if (!['NURTURING', 'COUNSELLOR'].includes(lead.stage)) return 'skipped';
+      await say(lead, 'brochure', { label: 'Follow-up #1 · Brochure (event-based)' });
+      timeline(lead, 'followup', 'Follow-up #1 · Brochure sent', 'Triggered right after qualification');
+      activity(lead, 'book', 'received the course brochure', 'info');
+      touch(lead);
+      return 'done';
+
+    case 'FEE_REMINDER':
+      if (lead.stage !== 'NURTURING') return 'skipped';
+      await say(lead, 'fee', { label: 'Follow-up #2 · Fee & scholarship reminder (time-based)' });
+      timeline(lead, 'followup', 'Follow-up #2 · Fee & scholarship reminder sent', 'Time-based');
+      activity(lead, 'coins', 'got the fee & scholarship reminder', 'info');
+      touch(lead);
+      return 'done';
+
+    case 'DEADLINE_NUDGE':
+      if (!['NURTURING', 'COUNSELLOR'].includes(lead.stage)) return 'skipped';
+      await say(lead, 'deadline', { label: 'Follow-up #3 · Deadline nudge (time-based)' });
+      timeline(lead, 'followup', 'Follow-up #3 · Deadline nudge sent', `Intake ${lead.intake}`);
+      activity(lead, 'clock', `was nudged about the ${lead.intake} deadline`, 'warn');
+      touch(lead);
+      return 'done';
+
+    case 'COUNSELLOR_SLA':
+      if (lead.stage !== 'COUNSELLOR' || lead.counsellorContacted) return 'skipped';
+      await escalateToHead(lead);
+      return 'done';
+
+    case 'COLD_REENGAGE':
+      if (lead.stage !== 'COLD') return 'skipped';
+      await say(lead, 'reengage', { label: 'Follow-up · Re-engagement (time-based)' });
+      timeline(lead, 'followup', 'Re-engagement message sent', 'New scholarship announcement');
+      schedule(lead, 'FINAL_TIMEOUT', config.timing.finalTimeout);
+      touch(lead);
+      return 'done';
+
+    case 'FINAL_TIMEOUT':
+      if (!['COLD', 'VOICE'].includes(lead.stage)) return 'skipped';
+      if (lead.lastStudentReplyAt && lead.lastStudentReplyAt > job.createdAt) return 'skipped';
+      addTag(lead, 'lost');
+      await setStage(lead, 'LOST', 'No response after all follow-ups');
+      activity(lead, 'x', 'went silent and was marked lost', 'danger');
+      return 'done';
+
+    case 'VOICE_OUTCOME':
+      await sim().resolveVoiceCall(lead);
+      return 'done';
+
+    default:
+      return 'skipped';
+  }
+}
+
+// ── workflow steps ──────────────────────────────────────────────────
+
+async function createEnquiry(input, demo = null) {
+  const course = config.courses.find((c) => c.id === input.course) || config.courses[0];
+  const language = config.languages.find((l) => l.id === input.language) || config.languages[0];
+
+  const lead = {
+    id: store.id('lead'),
+    name: input.name.trim(),
+    phone: normalisePhone(input.phone),
+    email: (input.email || '').trim(),
+    courseId: course.id,
+    courseName: course.name,
+    courseShort: course.short,
+    city: (input.city || '').trim(),
+    intake: input.intake || config.intakes[0],
+    language: language.id,
+    languageLabel: language.label,
+    source: input.source || 'Website form',
+    stage: 'NEW',
+    stageLabel: STAGES.NEW,
+    temperature: null,
+    score: null,
+    answers: {},
+    qaStep: 0,
+    counsellor: null,
+    counsellorContacted: false,
+    escalated: false,
+    voice: null,
+    tags: ['admission-enquiry', `lang-${language.id}`],
+    messages: [],
+    timeline: [],
+    kippsContactId: null,
+    kippsError: null,
+    createdAt: now(),
+    updatedAt: now(),
+    lastStudentReplyAt: null,
+    demo: demo || { persona: null, autopilot: false },
+  };
+
+  store.addLead(lead);
+  timeline(lead, 'enquiry', 'Enquiry received', `${lead.source} · ${lead.courseShort} · ${lead.city || 'City not given'}`);
+  activity(lead, 'spark', `enquired about ${lead.courseShort}`, 'info');
+  touch(lead);
+
+  // 1 · SAVE — contact in Kipps with custom fields + tags
+  try {
+    lead.kippsContactId = await kipps.upsertContact(lead);
+    lead.kippsSyncedAt = now();
+    timeline(lead, 'kipps', 'Saved to Kipps Contacts', 'Custom fields: course, city, intake, language, stage');
+  } catch (err) {
+    lead.kippsError = err.message;
+    timeline(lead, 'error', 'Could not save to Kipps', err.message);
+  }
+  touch(lead);
+
+  // 2 · ACTION — start the WhatsApp AI agent (Kipps campaign workflow)
+  try {
+    await kipps.triggerCampaign(lead, { label: 'Start WhatsApp AI agent (qualification)', entry: true, extra: { event: 'new_enquiry' } });
+    timeline(lead, 'whatsapp', 'WhatsApp AI agent started', `Conversation language: ${lead.languageLabel}`);
+  } catch (err) {
+    timeline(lead, 'error', 'Could not start WhatsApp agent', err.message);
+  }
+
+  await say(lead, 'greet');
+  lead.qaStep = 1;
+  await say(lead, 'q1');
+  await setStage(lead, 'CONTACTED', 'Greeting + first qualifying question sent');
+
+  // 3 · FOLLOW-UP — if they never reply, the voice agent calls them
+  schedule(lead, 'NO_REPLY_CHECK', config.timing.noReplyWait);
+  return lead;
+}
+
+async function handleStudentMessage(lead, text, origin = 'whatsapp') {
+  text = String(text || '').trim().slice(0, 1000);
+  if (!text) return;
+
+  pushMessage(lead, 'student', text, { via: origin });
+  lead.lastStudentReplyAt = now();
+  cancelJobs(lead, ['NO_REPLY_CHECK', 'FINAL_TIMEOUT']);
+  touch(lead);
+
+  const intent = qualifier.detectIntent(text);
+
+  if (intent === 'stop') {
+    await say(lead, 'stop');
+    cancelJobs(lead);
+    addTag(lead, 'lost');
+    await setStage(lead, 'LOST', 'Student opted out on WhatsApp');
+    activity(lead, 'x', 'opted out', 'danger');
+    return;
+  }
+
+  if (intent === 'human') {
+    await escalate(lead, 'Student asked to talk to a counsellor', 'human');
+    return;
+  }
+
+  const earlyStages = ['NEW', 'CONTACTED', 'QUALIFYING', 'VOICE'];
+  if (intent === 'apply' && !earlyStages.includes(lead.stage)) {
+    await markApplied(lead, 'Student replied APPLY on WhatsApp');
+    return;
+  }
+
+  switch (lead.stage) {
+    case 'NEW':
+    case 'CONTACTED':
+    case 'QUALIFYING':
+    case 'VOICE':
+    case 'LOST':
+      if (lead.stage === 'LOST') {
+        removeTags(lead, ['lost']);
+        lead.qaStep = 1;
+        lead.answers = {};
+        timeline(lead, 'whatsapp', 'Lead came back on WhatsApp', 'Restarting qualification');
+      }
+      if (kipps.live) {
+        // The Kipps agent runs the conversation; we wait for its verdict.
+        if (lead.stage !== 'QUALIFYING') await setStage(lead, 'QUALIFYING', 'Student replied on WhatsApp');
+      } else {
+        await answerQuestion(lead, text);
+      }
+      break;
+
+    case 'COLD':
+      timeline(lead, 'whatsapp', 'Cold lead re-engaged', `Replied: "${text.slice(0, 60)}"`);
+      await qualify(lead, { score: Math.max(lead.score || 0, 45), temperature: 'Warm', by: 'Re-engagement reply' });
+      break;
+
+    case 'NURTURING':
+      if (intent === 'yes') {
+        await escalate(lead, 'Asked about scholarship eligibility', 'scholarship');
+      } else {
+        timeline(lead, 'whatsapp', 'Student replied during nurture', text.slice(0, 80));
+        touch(lead);
+      }
+      break;
+
+    default:
+      timeline(lead, 'whatsapp', 'Student replied', text.slice(0, 80));
+      touch(lead);
+  }
+}
+
+async function answerQuestion(lead, text) {
+  if (lead.qaStep < 1 || lead.qaStep > 3) lead.qaStep = 1;
+  const question = qualifier.QUESTIONS[lead.qaStep - 1];
+  const choice = qualifier.parseChoice(text, question);
+
+  if (lead.stage !== 'QUALIFYING') await setStage(lead, 'QUALIFYING', 'Student started answering');
+
+  if (!choice) {
+    await say(lead, 'invalid');
+    return;
+  }
+
+  lead.answers[question] = choice;
+  timeline(lead, 'answer', `Captured ${question}: ${qualifier.LABELS[question][choice]}`, `From reply "${text.slice(0, 40)}"`);
+  touch(lead);
+
+  if (lead.qaStep < 3) {
+    lead.qaStep += 1;
+    await say(lead, `q${lead.qaStep}`);
+    return;
+  }
+
+  lead.qaStep = 4;
+  const result = qualifier.score(lead.answers);
+  await qualify(lead, { ...result, by: 'WhatsApp AI agent' });
+}
+
+async function qualify(lead, { score, temperature, by }) {
+  temperature = String(temperature || '').replace(/^\w/, (c) => c.toUpperCase());
+  if (!['Hot', 'Warm', 'Cold'].includes(temperature)) return;
+
+  lead.score = Math.round(Number(score) || { Hot: 80, Warm: 55, Cold: 25 }[temperature]);
+  lead.temperature = temperature;
+  removeTags(lead, ['hot', 'warm', 'cold']);
+  addTag(lead, temperature.toLowerCase());
+  timeline(lead, 'ai', `AI qualified lead as ${temperature} (${lead.score}/100)`, by);
+  cancelJobs(lead, ['NO_REPLY_CHECK', 'FINAL_TIMEOUT', 'COLD_REENGAGE']);
+
+  const tone = { Hot: 'hot', Warm: 'warm', Cold: 'cold' }[temperature];
+  activity(lead, 'gauge', `scored ${temperature} · ${lead.score}/100`, tone);
+
+  if (temperature === 'Hot') {
+    assignCounsellor(lead);
+    await say(lead, 'hot');
+    await setStage(lead, 'COUNSELLOR', `Hot lead → routed to ${lead.counsellor.name}`);
+    await notifyCounsellor(lead, 'Hot lead ready for a call');
+    schedule(lead, 'COUNSELLOR_SLA', config.timing.counsellorSla);
+    schedule(lead, 'DEADLINE_NUDGE', config.timing.deadlineNudgeDelay);
+  } else if (temperature === 'Warm') {
+    await setStage(lead, 'NURTURING', 'Warm lead → nurture sequence');
+    schedule(lead, 'SEND_BROCHURE', config.timing.brochureDelay);
+    schedule(lead, 'FEE_REMINDER', config.timing.feeReminderDelay);
+    schedule(lead, 'DEADLINE_NUDGE', config.timing.deadlineNudgeDelay);
+  } else {
+    await say(lead, 'cold');
+    await setStage(lead, 'COLD', 'Low intent → soft close, re-engage later');
+    schedule(lead, 'COLD_REENGAGE', config.timing.coldReengageDelay);
+  }
+}
+
+function assignCounsellor(lead) {
+  if (lead.counsellor) return lead.counsellor;
+  const load = new Map(config.counsellors.map((c) => [c.name, 0]));
+  for (const l of store.leads()) {
+    if (l.counsellor && load.has(l.counsellor.name) && !CLOSED.has(l.stage)) load.set(l.counsellor.name, load.get(l.counsellor.name) + 1);
+  }
+  const pick = [...config.counsellors].sort((a, b) => load.get(a.name) - load.get(b.name))[0];
+  lead.counsellor = { ...pick, assignedAt: now() };
+  timeline(lead, 'handoff', `Assigned to ${pick.name}`, 'Least-loaded counsellor');
+  return lead.counsellor;
+}
+
+async function notifyCounsellor(lead, reason) {
+  const c = lead.counsellor;
+  try {
+    await kipps.triggerCampaign(lead, {
+      node: config.kipps.nodes.counsellorAlert || config.kipps.nodes.message || '',
+      label: `Alert counsellor ${c.name} on WhatsApp`,
+      extra: { followup: 'counsellor_alert', alert_to: c.whatsapp, alert_reason: reason },
+    });
+  } catch (err) {
+    timeline(lead, 'error', 'Counsellor alert failed', err.message);
+  }
+  pushMessage(lead, 'system', `🔔 ${c.name} alerted on WhatsApp: ${reason}`);
+  activity(lead, 'bell', `→ ${c.name} alerted (${reason.toLowerCase()})`, 'hot');
+  touch(lead);
+}
+
+async function escalate(lead, reason, key = 'human') {
+  assignCounsellor(lead);
+  addTag(lead, 'escalated');
+  lead.escalated = true;
+  lead.counsellorContacted = false;
+  cancelJobs(lead, ['NO_REPLY_CHECK', 'FINAL_TIMEOUT', 'COLD_REENGAGE', 'FEE_REMINDER']);
+  await say(lead, key);
+  timeline(lead, 'handoff', 'Escalated to a human counsellor', reason);
+  await setStage(lead, 'COUNSELLOR', reason);
+  await notifyCounsellor(lead, reason);
+  schedule(lead, 'COUNSELLOR_SLA', config.timing.counsellorSla);
+}
+
+async function escalateToHead(lead) {
+  const previous = lead.counsellor?.name || 'counsellor';
+  addTag(lead, 'sla-breach');
+  lead.counsellor = { ...config.headCounsellor, assignedAt: now() };
+  timeline(lead, 'handoff', 'SLA breached → escalated to head counsellor', `${previous} did not call in time`);
+  activity(lead, 'alert', `SLA breached by ${previous} → ${lead.counsellor.name}`, 'danger');
+  await syncKipps(lead, 'Reassign to head counsellor (SLA breach)');
+  await notifyCounsellor(lead, `SLA breach: ${previous} has not called yet`);
+}
+
+async function voiceFallback(lead) {
+  addTag(lead, 'voice-fallback');
+  lead.voice = { status: 'ringing', startedAt: now() };
+  await setStage(lead, 'VOICE', `No WhatsApp reply in ${Math.round(config.timing.noReplyWait / 1000)}s window`);
+  try {
+    await kipps.triggerVoiceCall(lead);
+    timeline(lead, 'voice', 'Voice agent is calling', 'Kipps voice campaign triggered');
+  } catch (err) {
+    timeline(lead, 'error', 'Voice call failed to start', err.message);
+  }
+  pushMessage(lead, 'system', '📞 No reply on WhatsApp, so the voice agent is calling the student');
+  activity(lead, 'phone', 'did not reply → voice agent calling', 'warn');
+  events.emit('voice', { leadId: lead.id, status: 'ringing', name: lead.name });
+  touch(lead);
+
+  if (kipps.live) schedule(lead, 'FINAL_TIMEOUT', config.timing.finalTimeout);
+  else schedule(lead, 'VOICE_OUTCOME', 9000);
+}
+
+async function voiceResult(lead, { answered, interested }) {
+  lead.voice = { ...(lead.voice || {}), status: answered ? 'answered' : 'no-answer', endedAt: now() };
+  events.emit('voice', { leadId: lead.id, status: lead.voice.status, name: lead.name });
+  if (answered && interested) {
+    timeline(lead, 'voice', 'Voice call answered: student is interested', 'Moving to nurture');
+    pushMessage(lead, 'system', '📞 Call answered: student is interested');
+    await say(lead, 'voiceWarm');
+    await qualify(lead, { score: 55, temperature: 'Warm', by: 'Voice agent call' });
+  } else if (answered) {
+    timeline(lead, 'voice', 'Voice call answered: not interested right now');
+    pushMessage(lead, 'system', '📞 Call answered: not interested right now');
+    await qualify(lead, { score: 20, temperature: 'Cold', by: 'Voice agent call' });
+  } else {
+    timeline(lead, 'voice', 'Voice call not answered', 'Waiting for a final reply window');
+    pushMessage(lead, 'system', '📞 Call not answered');
+    schedule(lead, 'FINAL_TIMEOUT', config.timing.finalTimeout);
+    touch(lead);
+  }
+}
+
+async function markApplied(lead, reason) {
+  cancelJobs(lead);
+  addTag(lead, 'applied');
+  await say(lead, 'applied');
+  await setStage(lead, 'APPLIED', reason);
+  activity(lead, 'trophy', 'applied! 🎉', 'success');
+}
+
+async function counsellorAction(lead, action) {
+  switch (action) {
+    case 'called':
+      lead.counsellorContacted = true;
+      cancelJobs(lead, ['COUNSELLOR_SLA']);
+      timeline(lead, 'handoff', `${lead.counsellor?.name || 'Counsellor'} called the student`, 'SLA met');
+      pushMessage(lead, 'system', `✅ ${lead.counsellor?.name || 'Counsellor'} logged a call with the student`);
+      activity(lead, 'check', `was called by ${lead.counsellor?.name || 'counsellor'}`, 'success');
+      touch(lead);
+      break;
+    case 'applied':
+      await markApplied(lead, 'Marked applied by counsellor');
+      break;
+    case 'lost':
+      cancelJobs(lead);
+      addTag(lead, 'lost');
+      await setStage(lead, 'LOST', 'Closed by counsellor');
+      activity(lead, 'x', 'was closed as lost', 'danger');
+      break;
+    case 'escalate':
+      await escalate(lead, 'Escalated manually from console', 'human');
+      break;
+    case 'voice':
+      cancelJobs(lead, ['NO_REPLY_CHECK']);
+      await voiceFallback(lead);
+      break;
+    default:
+      throw new Error('Unknown action');
+  }
+}
+
+// Events Kipps pushes to us (workflow "HTTP request" nodes / call results).
+async function handleKippsEvent(body) {
+  const phone = normalisePhone(body.phone_number || body.phone || body.contact?.phone_number || body.from);
+  const lead = phone && store.leadByPhone(phone);
+  if (!lead) return { ok: false, reason: 'unknown contact' };
+
+  const event = String(body.event || body.type || '').toLowerCase();
+  const temperature = body.lead_temperature || body.temperature || body.qualification;
+
+  if (['message', 'inbound_message', 'user_message'].includes(event)) {
+    await handleStudentMessage(lead, body.text || body.message || body.body, 'kipps');
+  } else if (event.includes('call')) {
+    await voiceResult(lead, {
+      answered: body.answered !== false && body.status !== 'no-answer',
+      interested: Boolean(body.interested ?? /interest|warm|hot/i.test(String(body.outcome || ''))),
+    });
+  } else if (['handoff', 'escalate', 'human'].includes(event)) {
+    await escalate(lead, body.reason || 'Kipps agent requested a human', 'human');
+  } else if (temperature) {
+    if (body.answers && typeof body.answers === 'object') lead.answers = { ...lead.answers, ...body.answers };
+    await qualify(lead, { score: body.score ?? body.lead_score, temperature, by: 'Kipps WhatsApp AI agent' });
+  } else {
+    return { ok: false, reason: 'unrecognised event' };
+  }
+  return { ok: true, leadId: lead.id };
+}
+
+// Live mode: pick up replies + qualification tags straight from Kipps.
+function extractMessages(data) {
+  const list = Array.isArray(data) ? data : data?.results || data?.messages || data?.data || data?.conversation || [];
+  const flat = [];
+  for (const item of list) {
+    if (Array.isArray(item?.messages)) flat.push(...item.messages);
+    else flat.push(item);
+  }
+  return flat
+    .map((m) => ({
+      id: String(m.id || m.uuid || m.message_id || `${m.created_at}-${m.text || m.message}`),
+      text: m.text || m.message || m.body || m.content || '',
+      fromUser: /user|customer|inbound|contact|human/i.test(String(m.role || m.sender || m.direction || m.from_type || m.type || '')),
+      at: Date.parse(m.created_at || m.timestamp || m.time || '') || 0,
+    }))
+    .filter((m) => m.text);
+}
+
+async function pollKipps() {
+  const active = store.leads().filter((l) => !CLOSED.has(l.stage) && now() - l.updatedAt < 2 * 86400_000);
+  for (const lead of active) {
+    try {
+      const convo = await kipps.getConversation(lead.phone);
+      lead.seenKippsIds ||= [];
+      for (const m of extractMessages(convo).sort((a, b) => a.at - b.at)) {
+        if (lead.seenKippsIds.includes(m.id)) continue;
+        lead.seenKippsIds.push(m.id);
+        if (m.fromUser) await handleStudentMessage(lead, m.text, 'kipps');
+        else pushMessage(lead, 'agent', m.text, { via: 'kipps' });
+      }
+      if (!lead.temperature && ['QUALIFYING', 'CONTACTED'].includes(lead.stage)) {
+        const meta = await kipps.getContactMeta(lead.phone);
+        const tags = (meta?.tags || []).map((t) => String(t.name || t).toLowerCase());
+        const temp = ['hot', 'warm', 'cold'].find((t) => tags.includes(t)) || meta?.custom_fields?.lead_temperature;
+        if (temp && temp !== 'Unscored') await qualify(lead, { score: meta?.custom_fields?.lead_score, temperature: temp, by: 'Kipps WhatsApp AI agent' });
+      }
+      touch(lead);
+    } catch (err) {
+      console.warn('[poll]', lead.phone.slice(-4), err.message);
+    }
+  }
+}
+
+function start() {
+  setInterval(tick, 1000);
+  if (kipps.live) setInterval(pollKipps, config.pollMs);
+}
+
+function stats() {
+  const leads = store.leads();
+  const count = (fn) => leads.filter(fn).length;
+  const byStage = Object.fromEntries(Object.keys(STAGES).map((s) => [s, count((l) => l.stage === s)]));
+  const replied = count((l) => l.lastStudentReplyAt);
+  const qualified = count((l) => l.temperature);
+  const jobs = store.jobs();
+  const followupsSent = jobs.filter((j) => j.status === 'done' && ['SEND_BROCHURE', 'FEE_REMINDER', 'DEADLINE_NUDGE', 'COLD_REENGAGE'].includes(j.type)).length;
+  const firstReplyTimes = leads
+    .map((l) => {
+      const first = l.messages.find((m) => m.from === 'agent');
+      return first ? first.at - l.createdAt : null;
+    })
+    .filter((v) => v != null);
+
+  return {
+    total: leads.length,
+    byStage,
+    temperature: { Hot: count((l) => l.temperature === 'Hot'), Warm: count((l) => l.temperature === 'Warm'), Cold: count((l) => l.temperature === 'Cold') },
+    replied,
+    qualified,
+    applied: byStage.APPLIED,
+    escalations: count((l) => l.escalated || l.tags.includes('escalated')),
+    voiceCalls: count((l) => l.tags.includes('voice-fallback')),
+    followupsSent,
+    pendingJobs: jobs.filter((j) => j.status === 'pending').length,
+    avgFirstResponseMs: firstReplyTimes.length ? firstReplyTimes.reduce((a, b) => a + b, 0) / firstReplyTimes.length : 0,
+    byLanguage: Object.fromEntries(config.languages.map((l) => [l.id, count((x) => x.language === l.id)])),
+    funnel: [
+      { label: 'Enquiries', value: leads.length },
+      { label: 'Engaged on WhatsApp', value: replied },
+      { label: 'AI qualified', value: qualified },
+      { label: 'With counsellor', value: count((l) => l.counsellor) },
+      { label: 'Applied', value: byStage.APPLIED },
+    ],
+  };
+}
+
+module.exports = {
+  STAGES,
+  JOB_LABELS,
+  normalisePhone,
+  createEnquiry,
+  handleStudentMessage,
+  handleKippsEvent,
+  counsellorAction,
+  voiceResult,
+  stats,
+  start,
+};
