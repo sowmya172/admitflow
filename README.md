@@ -1,0 +1,250 @@
+# AdmitFlow — Admission Lead Nurturer on WhatsApp
+
+> Every college enquiry gets a WhatsApp reply in seconds, in the student's own language, is scored by AI,
+> nurtured automatically, and handed to a counsellor at exactly the right moment.
+
+**Track:** Sales / Marketing · **Built with:** Kipps.AI Contacts + WhatsApp Agent + Voice, Node.js
+
+![Architecture](docs/architecture.svg)
+
+---
+
+## 1. The problem
+
+Indian colleges and coaching institutes spend lakhs on ads and education fairs, then lose most of the leads they paid for:
+
+- **Slow first response.** Enquiries sit in a spreadsheet for hours or days. By then the student has spoken to three other colleges.
+- **No follow-up discipline.** Counsellors call the first 20 leads and forget the rest. Brochures, fee details and deadlines are sent inconsistently.
+- **Language gap.** Many students and parents are more comfortable in Hindi or Telugu than English, but most bots only speak English.
+- **Hot leads wait in the same queue as cold ones.** Counsellors have no idea who is ready to apply today.
+
+## 2. The solution
+
+AdmitFlow is a fully automated admission desk that runs on **Kipps Contacts as the CRM** and the **Kipps WhatsApp Agent** as the conversation layer.
+
+| Step | What happens | Kipps feature used |
+|---|---|---|
+| **SAVE** | Enquiry from website / ads is saved as a Kipps contact with course, city, intake, language, stage, score, counsellor as custom fields, plus tags | Contacts API, custom fields, tags |
+| **AI ACTION** | WhatsApp AI agent greets the student in English / हिंदी / తెలుగు and asks 3 qualifying questions (intent, fee budget, joining timeline). The answers become a 0–100 score → **Hot / Warm / Cold** | Campaign workflow (webhook trigger) + WhatsApp agent |
+| **DECIDE** | Hot → counsellor. Warm → nurture. Cold → soft close + re-engage. Silent → voice call. "Talk to a human" → instant handoff | Contact stage + assignee updates |
+| **FOLLOW-UP** | Brochure (event-based) → fee & scholarship reminder (time-based) → deadline nudge (time-based) → re-engagement for cold leads | Campaign node webhooks |
+| **ESCALATE** | Counsellor gets a WhatsApp alert. If they don't call inside the SLA, the lead is re-assigned to the head counsellor automatically | Contact assignee, tags, WhatsApp alert node |
+| **VOICE FALLBACK** | No WhatsApp reply in the window → Kipps voice agent calls the student. Interested → back into nurture | Voice campaign |
+
+### Hackathon checklist
+
+| Requirement | Where it is |
+|---|---|
+| Contact created/updated in Kipps with tags or custom fields | `server/kipps.js → upsertContact / updateContact` (8 custom fields + 12 tags) |
+| At least 1 AI action (qualify / book / quote / collect) | WhatsApp agent **qualifies** and **collects** intent, budget, timeline |
+| At least 2 automated follow-ups (time- or event-based) | Brochure (event), fee reminder (time), deadline nudge (time), re-engagement (time) |
+| Stage change on the contact | `New Enquiry → WhatsApp Sent → Qualifying → Counsellor Assigned / Nurturing / Cold → Applied / Lost` |
+| Bonus: voice fallback when no WhatsApp reply | `NO_REPLY_CHECK` job → Kipps voice campaign |
+| Bonus: Indian languages | Full flow in English, Hindi and Telugu, including free-text answers ("पक्का", "ఈ ఇన్‌టేక్‌లోనే") |
+
+---
+
+## 3. Workflow and decision logic
+
+```mermaid
+flowchart LR
+  A[Enquiry form / ad] -->|POST /api/enquiries| B[(Kipps contact<br/>stage: New Enquiry)]
+  B --> C[WhatsApp agent starts<br/>stage: WhatsApp Sent]
+  C -->|no reply in window| V[Voice agent call<br/>stage: Voice Follow-up]
+  C -->|replies| Q[3 qualifying questions<br/>stage: Qualifying]
+  Q --> S{AI score}
+  S -->|≥ 70 Hot| H[Assign counsellor + WhatsApp alert<br/>stage: Counsellor Assigned]
+  S -->|40–69 Warm| W[Nurture<br/>stage: Nurturing]
+  S -->|< 40 Cold| K[Soft close<br/>stage: Cold · Re-engage]
+  H -->|not called within SLA| E[Escalate to head counsellor<br/>tag: sla-breach]
+  W --> W1[Brochure] --> W2[Fee & scholarship reminder] --> W3[Deadline nudge]
+  W2 -->|student says YES| H
+  W3 -->|student says APPLY| AP[Applied 🎉]
+  K -->|re-engagement, replies| W
+  K -->|silent| L[Lost]
+  V -->|answered, interested| W
+  V -->|no answer + timeout| L
+  Q -->|"talk to counsellor"| H
+  Q -->|STOP| L
+```
+
+**Scoring** (`server/qualifier.js`)
+
+| Question | Option 1 | Option 2 | Option 3 |
+|---|---|---|---|
+| How sure are you about joining? | 40 | 22 | 8 |
+| Annual fee budget | 30 | 22 | 10 |
+| When do you want to join? | 30 | 15 | 5 |
+
+`≥ 70 → Hot`, `40–69 → Warm`, `< 40 → Cold`. Students can answer with `1/2/3`, emoji numbers, or free text in any of the three languages.
+
+**Intent detection at any point in the conversation**
+
+| Student says | Result |
+|---|---|
+| `STOP`, "not interested", "नहीं चाहिए", "వద్దు" | Opt-out, stage → Lost, all jobs cancelled |
+| "talk to counsellor", "call me", "काउंसलर", "కాల్ చేయండి" | Immediate human handoff + counsellor alert + SLA timer |
+| `APPLY`, "आवेदन", "దరఖాస్తు" (after qualification) | Stage → Applied |
+| `YES` to the scholarship reminder | Treated as buying intent → escalated to counsellor |
+
+---
+
+## 4. How we used Kipps.AI
+
+All calls go through `server/kipps.js`. Every request is also written to a masked log that is visible live in the console (**Kipps API** tab), so judges can see exactly what hits Kipps.
+
+| Endpoint | Used for |
+|---|---|
+| `GET /api/v1/contacts/contacts/?search=` | De-duplicate by phone before creating |
+| `POST /api/v1/contacts/contacts/` | Create the contact with `custom_fields`, `tags`, `source: WORKFLOW_WEBHOOK` |
+| `PATCH /api/v1/contacts/contacts/{id}/` | Every stage change, score, temperature tag, counsellor (`assignee`) |
+| `POST /api/v1/contacts/custom-fields/` | One-time setup: course, city, intake, preferred_language, stage, lead_score, lead_temperature, counsellor |
+| `POST /api/v1/contacts/tags/` | One-time setup: hot, warm, cold, escalated, sla-breach, voice-fallback, applied, lost, lang-* |
+| `POST /campaign/webhook/{campaign_uuid}/inbound/` | Start the WhatsApp AI agent workflow for a new lead |
+| `POST /campaign/webhook/{campaign_uuid}/{node_id}/inbound/` | Enter the workflow directly at a follow-up node (brochure, fee reminder, deadline, re-engage, counsellor alert) |
+| `POST /campaign/webhook/{voice_campaign_uuid}/inbound/` | Voice-call fallback |
+| `GET /integrations/whatsapp-conversation-by-number/` | Pick up student replies (live mode poller) |
+| `GET /api/v1/contacts/view-details/{phone}/` | Read the qualification tags the Kipps agent sets |
+| `POST /api/login/` | Optional JWT auth if you use account credentials instead of an API key |
+
+Kipps can also push events to us at `POST /api/webhooks/kipps` (protected with `x-webhook-secret`):
+
+```json
+{ "event": "qualified", "phone_number": "+919876543210", "lead_temperature": "Hot", "score": 82,
+  "answers": { "interest": 1, "budget": 1, "timeline": 1 } }
+{ "event": "message",   "phone_number": "+919876543210", "text": "APPLY" }
+{ "event": "call_completed", "phone_number": "+919876543210", "answered": true, "interested": true }
+{ "event": "handoff",   "phone_number": "+919876543210", "reason": "Asked for fee waiver" }
+```
+
+### Setting up the Kipps side
+
+1. **Custom fields and tags:** fill `.env` and run `npm run setup:kipps`.
+2. **WhatsApp campaign:** in the Kipps workflow builder create a campaign whose first node is the **API / Webhook trigger**. Add:
+   - a **WhatsApp AI agent** node with the qualification prompt (you can generate one with `POST /campaign/workflow/generate-qualification-prompt/`). Ask the agent to answer in `{{preferred_language}}`, ask the three questions, then set the `hot` / `warm` / `cold` tag and `lead_score` field (or call our webhook with `event: qualified`).
+   - a **send-message** node that sends `{{message}}`. Put its id in `KIPPS_NODE_MESSAGE`. Every follow-up (brochure, fee reminder, deadline nudge, counsellor alert) enters here with the text already rendered in the student's language. You can also create one node per follow-up and set `KIPPS_NODE_BROCHURE`, `KIPPS_NODE_FEE_REMINDER`, etc.
+3. **Voice campaign:** a second campaign with a webhook trigger and a voice-call node. Put its UUID in `KIPPS_VOICE_CAMPAIGN_UUID`.
+4. Put the WhatsApp campaign UUID in `KIPPS_CAMPAIGN_UUID` and restart. The sidebar will show **Live · Kipps connected**.
+
+Every variable in the webhook body (`first_name`, `course`, `city`, `intake`, `preferred_language`, `stage`, `lead_score`, `counsellor`, `brochure_url`, `apply_url`, `message`, `followup`) can be used inside Kipps templates.
+
+---
+
+## 5. Escalation and handoff design
+
+- **Hot lead:** least-loaded counsellor is assigned (`assignee` on the Kipps contact), the student is told who will call, and the counsellor gets a WhatsApp alert with the reason.
+- **SLA watchdog:** if the counsellor hasn't logged the call within `COUNSELLOR_SLA`, the lead is re-assigned to the head counsellor, tagged `sla-breach`, and both are alerted.
+- **Student asks for a human** at any point: instant handoff, no matter where the bot was in the flow.
+- **Buying signals during nurture** ("YES" to scholarships) are escalated, so warm leads that heat up don't wait for the deadline nudge.
+- **Silence:** the voice agent calls. If the call fails too, a final timeout closes the lead as Lost so the pipeline stays clean.
+
+---
+
+## 6. Running it
+
+Requirements: **Node.js 18+**
+
+```bash
+git clone <this repo>
+cd admitflow
+npm install
+cp .env.example .env      # optional: works without it in demo mode
+npm start
+```
+
+| URL | What |
+|---|---|
+| `http://localhost:4000/` | Student enquiry page |
+| `http://localhost:4000/console` | Counsellor console |
+
+### Demo mode vs live mode
+
+- **Demo mode** (no `KIPPS_API_KEY`): every Kipps request is still built exactly as in production and shown in the Kipps API log, but answered locally. Click **Simulate enquiries** to create students with hot / warm / cold / silent personas in all three languages, or open any lead and reply as the student from the WhatsApp preview.
+- **Live mode** (`KIPPS_API_KEY` or `KIPPS_USERNAME`/`KIPPS_PASSWORD` set): contacts, WhatsApp messages and voice calls go through your Kipps workspace. Replies come from real WhatsApp.
+
+Delays are configurable. Use `TIME_UNIT=seconds` for a live demo and `TIME_UNIT=hours` in production.
+
+### Environment variables
+
+| Variable | Purpose |
+|---|---|
+| `KIPPS_API_KEY`, `KIPPS_AUTH_SCHEME` | Developer API key, sent as `Authorization: Api-Key <key>` |
+| `KIPPS_USERNAME`, `KIPPS_PASSWORD` | Alternative JWT login |
+| `KIPPS_CAMPAIGN_UUID` | WhatsApp campaign with a webhook trigger |
+| `KIPPS_TRIGGER_NODE` | Node id of that trigger (from its webhook URL, e.g. `dndnode_1`) |
+| `KIPPS_NODE_MESSAGE`, `KIPPS_NODE_*` | Node ids for follow-ups |
+| `KIPPS_VOICE_CAMPAIGN_UUID` | Voice fallback campaign |
+| `WEBHOOK_SECRET` | Shared secret for `/api/webhooks/kipps` |
+| `COUNSELLORS`, `HEAD_COUNSELLOR` | `name:whatsapp:kipps_user_uuid` list |
+| `TIME_UNIT`, `NO_REPLY_WAIT`, `BROCHURE_DELAY`, `FEE_REMINDER_DELAY`, `DEADLINE_NUDGE_DELAY`, `COUNSELLOR_SLA`, `COLD_REENGAGE_DELAY`, `FINAL_TIMEOUT` | Follow-up timing |
+| `ADMIN_TOKEN` | Locks the console and admin APIs |
+
+---
+
+## 7. Security
+
+- Input validation on every field (Indian mobile format, name, email, whitelisted course / intake / language) and explicit WhatsApp **consent** before any message is sent.
+- Per-IP rate limits on the enquiry form and webhook.
+- Webhook protected by a shared secret compared in constant time.
+- Optional `ADMIN_TOKEN` for the console and all admin endpoints.
+- Strict Content-Security-Policy, `X-Frame-Options: DENY`, `nosniff`; all user text is HTML-escaped before rendering.
+- Phone numbers, emails and tokens are masked in the Kipps API log.
+- `STOP` is honoured instantly and cancels every scheduled message.
+
+---
+
+## 8. Project structure
+
+```
+admitflow/
+├── server/
+│   ├── index.js        Express app, REST API, security headers, rate limits
+│   ├── engine.js       Workflow engine: stages, decisions, scheduler, escalation, voice fallback
+│   ├── kipps.js        Kipps API client (contacts, campaigns, conversations) + masked request log
+│   ├── qualifier.js    Multilingual answer parsing, intent detection, lead scoring
+│   ├── messages.js     WhatsApp copy in English, Hindi, Telugu
+│   ├── simulator.js    Demo-mode student personas
+│   ├── store.js        JSON persistence
+│   ├── events.js       Server-sent events
+│   └── config.js       Environment config
+├── public/
+│   ├── index.html      Student enquiry page
+│   ├── console.html    Counsellor console
+│   ├── css/, js/, img/
+├── scripts/setup-kipps.js   Creates custom fields + tags in Kipps
+└── docs/architecture.svg
+```
+
+### API
+
+| Method | Path | |
+|---|---|---|
+| `POST` | `/api/enquiries` | New enquiry (public, rate limited) |
+| `POST` | `/api/webhooks/kipps` | Events from Kipps (secret) |
+| `GET` | `/api/leads`, `/api/leads/:id`, `/api/stats`, `/api/jobs`, `/api/activity`, `/api/kipps-log` | Console data |
+| `GET` | `/api/stream` | Live updates (SSE) |
+| `POST` | `/api/leads/:id/actions` | `called`, `applied`, `lost`, `escalate`, `voice` |
+| `POST` | `/api/leads/:id/reply` | Demo only: reply as the student |
+| `POST` | `/api/demo/simulate`, `/api/demo/reset` | Demo only |
+
+---
+
+## 9. Demo video script (≤ 5 min)
+
+1. **0:00 Problem** (30s): leads lost to slow follow-up and language gaps.
+2. **0:30 Student view** (60s): fill the form in Telugu → success screen shows the WhatsApp greeting.
+3. **1:30 Console** (90s): the lead appears live; open it, answer the three questions from the WhatsApp preview, watch the score ring, tags and the Kipps contact fields update, stage moves to Counsellor Assigned.
+4. **3:00 Automation** (60s): click **Simulate enquiries**; show warm leads getting brochure → fee reminder → deadline nudge, a silent lead triggering the voice call, an SLA breach escalating to the head counsellor.
+5. **4:00 Kipps** (45s): Kipps API tab: every contact create / patch and campaign webhook, with the request bodies.
+6. **4:45 Wrap-up** (15s).
+
+## 10. What's next
+
+- Read counsellor availability from calendars and book the call slot directly in WhatsApp.
+- Fee payment link + EMI options for hot leads.
+- More languages (Tamil, Kannada, Marathi) by adding a block to `messages.js`.
+- Postgres + a job queue for multi-instance deployments.
+
+## License
+
+MIT
