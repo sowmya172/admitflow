@@ -25,14 +25,32 @@ function load() {
   }
 }
 
+// On Windows the rename can fail for a moment while an editor, indexer or
+// antivirus has db.json open, so retry briefly, then fall back to a direct write.
+function writeDb(attempt = 0) {
+  const json = JSON.stringify(db, null, 2);
+  const tmp = DB_FILE + '.tmp';
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(tmp, json);
+    fs.renameSync(tmp, DB_FILE);
+  } catch (err) {
+    if (attempt < 5 && ['EPERM', 'EBUSY', 'EACCES'].includes(err.code)) {
+      setTimeout(() => writeDb(attempt + 1), 100 * (attempt + 1));
+      return;
+    }
+    try {
+      fs.writeFileSync(DB_FILE, json);
+      fs.rmSync(tmp, { force: true });
+    } catch (err2) {
+      console.error('[store] could not save db.json:', err2.message);
+    }
+  }
+}
+
 function persist() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    const tmp = DB_FILE + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(db, null, 2));
-    fs.renameSync(tmp, DB_FILE);
-  }, 150);
+  saveTimer = setTimeout(writeDb, 150);
 }
 
 const id = (prefix) => `${prefix}_${crypto.randomBytes(6).toString('hex')}`;

@@ -59,7 +59,7 @@ function requireAdmin(req, res, next) {
 
 const asyncRoute = (fn) => (req, res) =>
   fn(req, res).catch((err) => {
-    console.error(err);
+    if (!err.status || err.status >= 500) console.error(err);
     res.status(err.status || 500).json({ error: err.expose ? err.message : 'Something went wrong' });
   });
 
@@ -105,6 +105,7 @@ app.get('/api/config', (req, res) => {
   res.json({
     mode: config.mode,
     institute: config.institute,
+    whatsappNumber: config.whatsappNumber,
     courses: config.courses,
     intakes: config.intakes,
     languages: config.languages,

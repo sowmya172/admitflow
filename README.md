@@ -25,6 +25,7 @@ AdmitFlow is a fully automated admission desk that runs on **Kipps Contacts as t
 | Step | What happens | Kipps feature used |
 |---|---|---|
 | **SAVE** | Enquiry from website / ads is saved as a Kipps contact with course, city, intake, language, stage, score, counsellor as custom fields, plus tags | Contacts API, custom fields, tags |
+| **START CHAT** | Right after the form, the student gets a one-tap **Continue on WhatsApp** button with a pre-filled message in their language. Because the student opens the chat, the agent can reply immediately, even before a business-initiated template is approved by Meta | WhatsApp agent number (`WHATSAPP_NUMBER`) |
 | **AI ACTION** | WhatsApp AI agent greets the student in English / हिंदी / తెలుగు and asks 3 qualifying questions (intent, fee budget, joining timeline). The answers become a 0–100 score → **Hot / Warm / Cold** | Campaign workflow (webhook trigger) + WhatsApp agent |
 | **DECIDE** | Hot → counsellor. Warm → nurture. Cold → soft close + re-engage. Silent → voice call. "Talk to a human" → instant handoff | Contact stage + assignee updates |
 | **FOLLOW-UP** | Brochure (event-based) → fee & scholarship reminder (time-based) → deadline nudge (time-based) → re-engagement for cold leads | Campaign node webhooks |
@@ -182,6 +183,7 @@ Delays are configurable. Use `TIME_UNIT=seconds` for a live demo and `TIME_UNIT=
 | `KIPPS_TRIGGER_NODE` | Node id of that trigger (from its webhook URL, e.g. `dndnode_1`) |
 | `KIPPS_NODE_MESSAGE`, `KIPPS_NODE_*` | Node ids for follow-ups |
 | `KIPPS_VOICE_CAMPAIGN_UUID` | Voice fallback campaign |
+| `WHATSAPP_NUMBER` | Agent's WhatsApp number with country code, for the "Continue on WhatsApp" button |
 | `WEBHOOK_SECRET` | Shared secret for `/api/webhooks/kipps` |
 | `COUNSELLORS`, `HEAD_COUNSELLOR` | `name:whatsapp:kipps_user_uuid` list |
 | `TIME_UNIT`, `NO_REPLY_WAIT`, `BROCHURE_DELAY`, `FEE_REMINDER_DELAY`, `DEADLINE_NUDGE_DELAY`, `COUNSELLOR_SLA`, `COLD_REENGAGE_DELAY`, `FINAL_TIMEOUT` | Follow-up timing |

@@ -138,6 +138,7 @@
       const body = await res.json();
       if (!res.ok) throw new Error(body.error || 'Could not submit, please try again.');
       showSuccess(body.preview || []);
+      setupWhatsApp(data);
     } catch (err) {
       flag(null, err.message);
     } finally {
@@ -180,6 +181,33 @@
       }, delay);
       delay += 2100;
     });
+  }
+
+  // Lets the student open the chat themselves. A chat the student starts
+  // needs no approved template, so the agent can reply straight away.
+  const WA_TEXT = {
+    en: { msg: (n, c) => `Hi, I'm ${n}. I just enquired about ${c} on your website.`, label: 'Continue on WhatsApp', sub: 'Tap below to start chatting with Aria on WhatsApp.' },
+    hi: { msg: (n, c) => `नमस्ते, मैं ${n} हूँ। मैंने अभी वेबसाइट पर ${c} के बारे में पूछताछ की है।`, label: 'WhatsApp पर बात करें', sub: 'नीचे टैप करें और WhatsApp पर Aria से बात करें।' },
+    te: { msg: (n, c) => `నమస్తే, నేను ${n}. ఇప్పుడే వెబ్‌సైట్‌లో ${c} గురించి ఎంక్వైరీ చేశాను.`, label: 'WhatsApp లో కొనసాగించండి', sub: 'కింద ట్యాప్ చేసి WhatsApp లో Aria తో మాట్లాడండి.' },
+  };
+
+  function setupWhatsApp(data) {
+    const btn = $('#waBtn');
+    const hint = $('#waHint');
+    const number = cfg && cfg.whatsappNumber;
+    if (!number) {
+      btn.hidden = true;
+      hint.hidden = true;
+      return;
+    }
+    const t = WA_TEXT[data.language] || WA_TEXT.en;
+    const course = (cfg.courses.find((c) => c.id === data.course) || {}).name || 'admissions';
+    const name = String(data.name || '').trim().split(/\s+/)[0] || '';
+    btn.href = `https://wa.me/${number}?text=${encodeURIComponent(t.msg(name, course))}`;
+    $('#waBtnText').textContent = t.label;
+    $('.success-sub').textContent = t.sub;
+    btn.hidden = false;
+    hint.hidden = false;
   }
 
   $('#againBtn').addEventListener('click', () => {
