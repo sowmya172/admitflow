@@ -36,6 +36,8 @@ module.exports = {
   port: num('PORT', 4000),
   mode,
   institute: env('INSTITUTE_NAME', 'Nova Institute of Technology'),
+   whatsappNumber: env('WHATSAPP_NUMBER',917288031261).replace(/\D/g, ''),
+
   brochureUrl: env('BROCHURE_URL', 'https://example.edu/brochure.pdf'),
   applyUrl: env('APPLY_URL', 'https://example.edu/apply'),
   adminToken: env('ADMIN_TOKEN'),
