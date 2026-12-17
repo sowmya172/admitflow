@@ -215,20 +215,25 @@ async function triggerCampaign(lead, { node = '', label, extra, entry = false } 
 }
 
 async function triggerVoiceCall(lead) {
-  const uuid = kipps.voiceCampaignUuid || (live ? '' : 'demo-voice-campaign');
+  // Either a separate voice campaign, or a second API trigger inside the main campaign.
+  const node = kipps.voiceTriggerNode;
+  const uuid = kipps.voiceCampaignUuid || (node ? kipps.campaignUuid : '') || (live ? '' : 'demo-voice-campaign');
   if (!uuid) {
     record({ method: 'POST', path: '/campaign/webhook/…/inbound/', label: 'Voice fallback (skipped: KIPPS_VOICE_CAMPAIGN_UUID not set)', mode: 'live', status: 0, ok: false, ms: 0 });
     return null;
   }
-  return request('POST', `/campaign/webhook/${uuid}/inbound/`, webhookBody(lead, { reason: 'no_whatsapp_reply' }), {
+  const path = node ? `/campaign/webhook/${uuid}/${node}/inbound/` : `/campaign/webhook/${uuid}/inbound/`;
+  return request('POST', path, webhookBody(lead, { reason: 'no_whatsapp_reply' }), {
     label: 'Start voice call (no-reply fallback)',
     mock: { status: 'accepted' },
   });
 }
 
 async function getConversation(phone) {
-  const params = new URLSearchParams({ search: phone, page_size: '50' });
-  if (kipps.campaignUuid) params.set('campaign', kipps.campaignUuid);
+  // Kipps stores WhatsApp numbers as digits only (e.g. 9198xxxxxxxx): a "+" in the
+  // search finds nothing. Chats the student starts themselves have no campaign,
+  // so we don't filter by campaign either.
+  const params = new URLSearchParams({ search: String(phone).replace(/\D/g, ''), page_size: '50' });
   return request('GET', `/integrations/whatsapp-conversation-by-number/?${params}`, undefined, {
     label: 'Fetch WhatsApp conversation',
     mock: { results: [] },

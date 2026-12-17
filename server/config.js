@@ -53,6 +53,7 @@ module.exports = {
     campaignUuid: env('KIPPS_CAMPAIGN_UUID'),
     triggerNode: env('KIPPS_TRIGGER_NODE'),
     voiceCampaignUuid: env('KIPPS_VOICE_CAMPAIGN_UUID'),
+    voiceTriggerNode: env('KIPPS_VOICE_TRIGGER_NODE'),
     nodes: {
       message: env('KIPPS_NODE_MESSAGE'),
       brochure: env('KIPPS_NODE_BROCHURE'),

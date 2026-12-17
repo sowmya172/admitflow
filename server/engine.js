@@ -24,6 +24,8 @@ const STAGES = {
 };
 const CLOSED = new Set(['APPLIED', 'LOST']);
 const CONVERSATIONAL = new Set(['greet', 'q1', 'q2', 'q3', 'invalid']);
+// Replies Aria's own instructions already cover inside the chat.
+const ARIA_HANDLES = new Set(['hot', 'cold', 'brochure', 'scholarship', 'human', 'applied', 'stop', 'voiceWarm']);
 
 const FOLLOWUP_NODES = {
   brochure: 'brochure',
@@ -131,11 +133,21 @@ async function setStage(lead, stage, reason) {
 async function say(lead, key, { label } = {}) {
   const text = render(lead.language, key, vars(lead));
   const isOutbound = !CONVERSATIONAL.has(key);
+  const node = config.kipps.nodes[FOLLOWUP_NODES[key]] || config.kipps.nodes.message || '';
+
+  // Live mode without a template node for this message: Aria sends it inside the
+  // chat (brochure, scholarship, handoff), so we don't pretend we sent it.
+  if (kipps.live && isOutbound && !node) {
+    if (ARIA_HANDLES.has(key)) timeline(lead, 'whatsapp', `"${key}" message sent by Aria in the WhatsApp chat`, 'Part of the agent instructions');
+    else timeline(lead, 'error', `Follow-up "${key}" not sent on WhatsApp`, 'Needs a Kipps template node (see README, KIPPS_NODE_*)');
+    touch(lead);
+    return null;
+  }
 
   if (isOutbound) {
     try {
       await kipps.triggerCampaign(lead, {
-        node: config.kipps.nodes[FOLLOWUP_NODES[key]] || config.kipps.nodes.message || '',
+        node,
         label: label || `WhatsApp follow-up: ${key}`,
         extra: { followup: key, message: text },
       });
@@ -385,8 +397,13 @@ async function handleStudentMessage(lead, text, origin = 'whatsapp') {
         timeline(lead, 'whatsapp', 'Lead came back on WhatsApp', 'Restarting qualification');
       }
       if (kipps.live) {
-        // The Kipps agent runs the conversation; we wait for its verdict.
+        // Aria (Kipps agent) asks the questions. When she has just asked one
+        // (options 1️⃣ 2️⃣ 3️⃣), this reply is the answer, so we score it too.
         if (lead.stage !== 'QUALIFYING') await setStage(lead, 'QUALIFYING', 'Student replied on WhatsApp');
+        if (lead.awaitingAnswer && !lead.temperature) {
+          lead.awaitingAnswer = false;
+          await answerQuestion(lead, text);
+        }
       } else {
         await answerQuestion(lead, text);
       }
@@ -457,7 +474,7 @@ async function qualify(lead, { score, temperature, by }) {
     assignCounsellor(lead);
     await say(lead, 'hot');
     await setStage(lead, 'COUNSELLOR', `Hot lead → routed to ${lead.counsellor.name}`);
-    await notifyCounsellor(lead, 'Hot lead ready for a call');
+    await notifyCounsellor(lead, 'Hot lead: take over the chat in Kipps Inbox');
     schedule(lead, 'COUNSELLOR_SLA', config.timing.counsellorSla);
     schedule(lead, 'DEADLINE_NUDGE', config.timing.deadlineNudgeDelay);
   } else if (temperature === 'Warm') {
@@ -517,10 +534,10 @@ async function escalateToHead(lead) {
   const previous = lead.counsellor?.name || 'counsellor';
   addTag(lead, 'sla-breach');
   lead.counsellor = { ...config.headCounsellor, assignedAt: now() };
-  timeline(lead, 'handoff', 'SLA breached → escalated to head counsellor', `${previous} did not call in time`);
+  timeline(lead, 'handoff', 'SLA breached → escalated to head counsellor', `${previous} did not reply in time`);
   activity(lead, 'alert', `SLA breached by ${previous} → ${lead.counsellor.name}`, 'danger');
   await syncKipps(lead, 'Reassign to head counsellor (SLA breach)');
-  await notifyCounsellor(lead, `SLA breach: ${previous} has not called yet`);
+  await notifyCounsellor(lead, `SLA breach: ${previous} has not replied yet`);
 }
 
 async function voiceFallback(lead) {
@@ -575,9 +592,9 @@ async function counsellorAction(lead, action) {
     case 'called':
       lead.counsellorContacted = true;
       cancelJobs(lead, ['COUNSELLOR_SLA']);
-      timeline(lead, 'handoff', `${lead.counsellor?.name || 'Counsellor'} called the student`, 'SLA met');
-      pushMessage(lead, 'system', `✅ ${lead.counsellor?.name || 'Counsellor'} logged a call with the student`);
-      activity(lead, 'check', `was called by ${lead.counsellor?.name || 'counsellor'}`, 'success');
+      timeline(lead, 'handoff', `${lead.counsellor?.name || 'Counsellor'} contacted the student`, 'SLA met');
+      pushMessage(lead, 'system', `✅ ${lead.counsellor?.name || 'Counsellor'} contacted the student`);
+      activity(lead, 'check', `was contacted by ${lead.counsellor?.name || 'counsellor'}`, 'success');
       touch(lead);
       break;
     case 'applied':
@@ -640,7 +657,7 @@ function extractMessages(data) {
     .map((m) => ({
       id: String(m.id || m.uuid || m.message_id || `${m.created_at}-${m.text || m.message}`),
       text: m.text || m.message || m.body || m.content || '',
-      fromUser: /user|customer|inbound|contact|human/i.test(String(m.role || m.sender || m.direction || m.from_type || m.type || '')),
+      fromUser: /^(user|customer|inbound|contact)$/i.test(String(m.role || m.sender || m.direction || m.from_type || m.type || '')),
       at: Date.parse(m.created_at || m.timestamp || m.time || '') || 0,
     }))
     .filter((m) => m.text);
@@ -655,8 +672,13 @@ async function pollKipps() {
       for (const m of extractMessages(convo).sort((a, b) => a.at - b.at)) {
         if (lead.seenKippsIds.includes(m.id)) continue;
         lead.seenKippsIds.push(m.id);
+        // Older chats on the same number belong to earlier enquiries.
+        if (m.at && m.at < lead.createdAt - 60_000) continue;
         if (m.fromUser) await handleStudentMessage(lead, m.text, 'kipps');
-        else pushMessage(lead, 'agent', m.text, { via: 'kipps' });
+        else {
+          pushMessage(lead, 'agent', m.text, { via: 'kipps' });
+          if (/1️⃣/.test(m.text)) lead.awaitingAnswer = true;
+        }
       }
       if (!lead.temperature && ['QUALIFYING', 'CONTACTED'].includes(lead.stage)) {
         const meta = await kipps.getContactMeta(lead.phone);
