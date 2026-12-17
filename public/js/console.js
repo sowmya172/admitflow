@@ -431,7 +431,30 @@
             </li>`
           )
           .join('')
-      : `<li class="empty">${icon('clock')}No follow-ups queued right now.</li>`;
+      : recentFollowups();
+  }
+
+  // Nothing waiting: show the follow-ups that already went out instead.
+  function recentFollowups() {
+    const sent = [];
+    for (const l of S.leads.values()) {
+      for (const t of l.timeline || []) if (t.type === 'followup') sent.push({ ...t, leadId: l.id, leadName: l.name });
+    }
+    sent.sort((a, b) => b.at - a.at);
+    if (!sent.length) return `<li class="empty">${icon('clock')}No follow-ups queued right now.</li>`;
+    return (
+      `<li class="empty">${icon('check')}Nothing waiting. Recently sent:</li>` +
+      sent
+        .slice(0, 5)
+        .map(
+          (t) => `<li data-lead="${esc(t.leadId)}">
+            <span class="up-title">${esc(t.title)}</span>
+            <span class="up-eta">${timeAgo(t.at)}</span>
+            <span class="up-lead">${esc(t.leadName)}</span>
+          </li>`
+        )
+        .join('')
+    );
   }
 
   // ── pipeline board (with FLIP animation) ────────

@@ -139,8 +139,7 @@ async function say(lead, key, { label } = {}) {
   // Live mode without a template node for this message: Aria sends it inside the
   // chat (brochure, scholarship, handoff), so we don't pretend we sent it.
   if (kipps.live && isOutbound && !node) {
-    if (ARIA_HANDLES.has(key)) timeline(lead, 'whatsapp', `"${key}" message sent by Aria in the WhatsApp chat`, 'Part of the agent instructions');
-    else timeline(lead, 'error', `Follow-up "${key}" not sent on WhatsApp`, 'Needs a Kipps template node (see README, KIPPS_NODE_*)');
+    if (!ARIA_HANDLES.has(key)) timeline(lead, 'error', `Follow-up "${key}" not sent on WhatsApp`, 'Needs a Kipps template node (see README, KIPPS_NODE_*)');
     touch(lead);
     return null;
   }
@@ -233,7 +232,8 @@ async function runJob(job, lead) {
 
     case 'SEND_BROCHURE':
       if (!['NURTURING', 'COUNSELLOR'].includes(lead.stage)) return 'skipped';
-      await say(lead, 'brochure', { label: 'Follow-up #1 · Brochure (event-based)' });
+      // Live: Aria sends the brochure in the chat and we record it when we see it there.
+      if (!(await say(lead, 'brochure', { label: 'Follow-up #1 · Brochure (event-based)' }))) return 'skipped';
       timeline(lead, 'followup', 'Follow-up #1 · Brochure sent', 'Triggered right after qualification');
       activity(lead, 'book', 'received the course brochure', 'info');
       touch(lead);
@@ -327,6 +327,17 @@ async function createEnquiry(input, demo = null) {
     lastStudentReplyAt: null,
     demo: demo || { persona: null, autopilot: false },
   };
+
+  // One open conversation per WhatsApp number: a new enquiry replaces an older open one.
+  for (const old of store.leads()) {
+    if (old.phone === lead.phone && !CLOSED.has(old.stage)) {
+      cancelJobs(old);
+      old.stage = 'LOST';
+      old.stageLabel = STAGES.LOST;
+      timeline(old, 'stage', 'Closed: replaced by a newer enquiry from the same number');
+      touch(old);
+    }
+  }
 
   store.addLead(lead);
   timeline(lead, 'enquiry', 'Enquiry received', `${lead.source} · ${lead.courseShort} · ${lead.city || 'City not given'}`);
@@ -554,8 +565,8 @@ async function escalateToHead(lead) {
 }
 
 // Time-based follow-up: the student went quiet halfway through the questions.
-// Their WhatsApp window is still open, so the approved welcome template is
-// delivered and simply asks the first question again.
+// Kipps sends the approved welcome template again, which simply asks the first
+// question. Meta delivers templates only when the WhatsApp account has billing set up.
 async function nudgeToFinish(lead) {
   lead.nudged = true;
   try {
@@ -569,8 +580,8 @@ async function nudgeToFinish(lead) {
   lead.answers = {};
   lead.awaitingAnswer = true;
   const wait = Math.round(config.timing.qualifyNudge / 1000);
-  timeline(lead, 'followup', 'Time-based follow-up · Nudge sent on WhatsApp', `Student went quiet mid-questions for ${wait}s → Kipps template`);
-  activity(lead, 'clock', 'went quiet mid-chat → nudged on WhatsApp', 'warn');
+  timeline(lead, 'followup', 'Time-based follow-up · Nudge triggered in Kipps campaign', `Student went quiet mid-questions for ${wait}s → admission_welcome template`);
+  activity(lead, 'clock', 'went quiet mid-chat → nudge triggered in Kipps', 'warn');
   if (!kipps.live) await say(lead, 'q1');
   touch(lead);
 }
