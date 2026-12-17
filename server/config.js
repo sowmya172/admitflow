@@ -42,7 +42,7 @@ module.exports = {
   applyUrl: env('APPLY_URL', 'https://example.edu/apply'),
   adminToken: env('ADMIN_TOKEN'),
   webhookSecret: env('WEBHOOK_SECRET'),
-  pollMs: num('POLL_SECONDS', 20) * 1000,
+  pollMs: num('POLL_SECONDS', 5) * 1000,
 
   kipps: {
     baseUrl: env('KIPPS_BASE_URL', 'https://backend.kipps.ai').replace(/\/+$/, ''),
