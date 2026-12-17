@@ -1,0 +1,161 @@
+{
+  "name": "Admission-Lead-Nurturer",
+  "timezone": "Asia/Kolkata",
+  "campaign_status": "active",
+  "exported_from": "GET /campaign/campaigns/{uuid}/ (workflow_data)",
+  "workflow_data": {
+    "edges": [
+      {
+        "id": "xy-edge__dndnode_1success-dndnode_2",
+        "type": "default",
+        "style": {
+          "strokeWidth": 2
+        },
+        "source": "dndnode_1",
+        "target": "dndnode_2",
+        "animated": true,
+        "markerEnd": {
+          "type": "arrowclosed"
+        },
+        "sourceHandle": "success"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "dndnode_1",
+        "data": {
+          "label": "apiTriggerNode node",
+          "customName": "website_form",
+          "campaignUuid": "bbc9de9a-36fd-42f7-ab44-9b36d53e5361",
+          "fieldMapping": [
+            {
+              "contactField": "phone_number",
+              "payloadField": "phone"
+            },
+            {
+              "contactField": "first_name",
+              "payloadField": "first_name"
+            },
+            {
+              "contactField": "last_name",
+              "payloadField": "last_name"
+            },
+            {
+              "contactField": "email",
+              "payloadField": "email"
+            },
+            {
+              "contactField": "course",
+              "payloadField": "course"
+            },
+            {
+              "contactField": "city",
+              "payloadField": "city"
+            },
+            {
+              "contactField": "intake",
+              "payloadField": "intake"
+            }
+          ],
+          "webhookSecret": "<redacted>"
+        },
+        "type": "apiTriggerNode",
+        "dragging": false,
+        "measured": {
+          "width": 224,
+          "height": 138
+        },
+        "position": {
+          "x": 292.98437306010277,
+          "y": 183.03522983777037
+        },
+        "selected": false
+      },
+      {
+        "id": "dndnode_2",
+        "data": {
+          "label": "whatsappNode node",
+          "agentId": "4aaa9edc-1691-4929-b7eb-ae53c66383d3",
+          "numberId": "abd1f295-7092-4bdc-a040-7139534d9e32",
+          "components": [
+            {
+              "text": "Admissions 2027",
+              "type": "HEADER",
+              "format": "TEXT"
+            },
+            {
+              "text": "Hi {{1}} 👋 Thanks for your enquiry about {{2}}. I'm Aria from the admissions team.\r\n\r\nJust 3 quick questions so we can guide you better.\r\n\r\nHow sure are you about joining?",
+              "type": "BODY",
+              "example": {
+                "body_text": [
+                  [
+                    "Ravi",
+                    "B.Tech Computer Science"
+                  ]
+                ]
+              }
+            },
+            {
+              "text": "B.Tech Computer Science",
+              "type": "FOOTER"
+            },
+            {
+              "type": "BUTTONS",
+              "buttons": [
+                {
+                  "text": "Very keen",
+                  "type": "QUICK_REPLY"
+                },
+                {
+                  "text": "Exploring options",
+                  "type": "QUICK_REPLY"
+                },
+                {
+                  "text": "Just information",
+                  "type": "QUICK_REPLY"
+                }
+              ]
+            }
+          ],
+          "customName": "welcome_message",
+          "parameters": {
+            "BODY": [
+              {
+                "id": "1",
+                "key": "1",
+                "value": "{{first_name}}",
+                "useValue": true
+              },
+              {
+                "id": "2",
+                "key": "2",
+                "value": "{{course}}",
+                "useValue": true
+              }
+            ]
+          },
+          "numberLabel": "+91 72880 31261",
+          "campaignUuid": "bbc9de9a-36fd-42f7-ab44-9b36d53e5361",
+          "templateName": "admission_welcome",
+          "webhookSecret": "<redacted>"
+        },
+        "type": "whatsappNode",
+        "dragging": false,
+        "measured": {
+          "width": 224,
+          "height": 213
+        },
+        "position": {
+          "x": 615.139108935189,
+          "y": 248.92824309956816
+        },
+        "selected": true
+      }
+    ],
+    "viewport": {
+      "x": -287.6185533916191,
+      "y": -112.778468697368,
+      "zoom": 1.5688681731011929
+    }
+  }
+}

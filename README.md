@@ -94,6 +94,8 @@ flowchart LR
 
 All calls go through `server/kipps.js`. Every request is also written to a masked log that is visible live in the console (**Kipps API** tab), so judges can see exactly what hits Kipps.
 
+**Kipps workflow export:** [`kipps/campaign-workflow.json`](kipps/campaign-workflow.json) is the campaign as built in the Kipps workflow builder (`Admission-Lead-Nurturer`): an **API trigger** node (`website_form`, maps the form payload to contact fields) connected to a **WhatsApp** node (`welcome_message`, the `admission_welcome` template with Aria as the agent). Exported from `GET /campaign/campaigns/{uuid}/`; the webhook secret is redacted.
+
 | Endpoint | Used for |
 |---|---|
 | `GET /api/v1/contacts/contacts/?search=` | De-duplicate by phone before creating |
@@ -246,6 +248,7 @@ admitflow/
 │   ├── console.html    Counsellor console
 │   ├── css/, js/, img/
 ├── scripts/setup-kipps.js   Creates custom fields + tags in Kipps
+├── kipps/campaign-workflow.json   Kipps campaign workflow export (secret redacted)
 └── docs/architecture.svg
 ```
 
