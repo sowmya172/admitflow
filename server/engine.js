@@ -37,6 +37,7 @@ const FOLLOWUP_NODES = {
 
 const JOB_LABELS = {
   NO_REPLY_CHECK: 'No-reply check → voice fallback',
+  QUALIFY_NUDGE: 'Follow-up · Nudge to finish the questions (time-based)',
   SEND_BROCHURE: 'Follow-up · Brochure',
   FEE_REMINDER: 'Follow-up · Fee & scholarship reminder',
   DEADLINE_NUDGE: 'Follow-up · Deadline nudge',
@@ -225,6 +226,11 @@ async function runJob(job, lead) {
       await voiceFallback(lead);
       return 'done';
 
+    case 'QUALIFY_NUDGE':
+      if (lead.temperature || lead.stage !== 'QUALIFYING' || lead.nudged) return 'skipped';
+      await nudgeToFinish(lead);
+      return 'done';
+
     case 'SEND_BROCHURE':
       if (!['NURTURING', 'COUNSELLOR'].includes(lead.stage)) return 'skipped';
       await say(lead, 'brochure', { label: 'Follow-up #1 · Brochure (event-based)' });
@@ -236,7 +242,7 @@ async function runJob(job, lead) {
     case 'FEE_REMINDER':
       if (lead.stage !== 'NURTURING') return 'skipped';
       if (!(await say(lead, 'fee', { label: 'Follow-up #2 · Fee & scholarship reminder (time-based)' }))) return 'skipped';
-      timeline(lead, 'followup', 'Follow-up #2 · Fee & scholarship reminder sent', 'Time-based');
+      timeline(lead, 'followup', 'Time-based follow-up · Fee & scholarship reminder sent', 'Time-based');
       activity(lead, 'coins', 'got the fee & scholarship reminder', 'info');
       touch(lead);
       return 'done';
@@ -244,7 +250,7 @@ async function runJob(job, lead) {
     case 'DEADLINE_NUDGE':
       if (!['NURTURING', 'COUNSELLOR'].includes(lead.stage)) return 'skipped';
       if (!(await say(lead, 'deadline', { label: 'Follow-up #3 · Deadline nudge (time-based)' }))) return 'skipped';
-      timeline(lead, 'followup', 'Follow-up #3 · Deadline nudge sent', `Intake ${lead.intake}`);
+      timeline(lead, 'followup', 'Time-based follow-up · Deadline & scholarship reminder sent', `Intake ${lead.intake}`);
       activity(lead, 'clock', `was nudged about the ${lead.intake} deadline`, 'warn');
       touch(lead);
       return 'done';
@@ -365,6 +371,7 @@ async function handleStudentMessage(lead, text, origin = 'whatsapp') {
   cancelJobs(lead, ['NO_REPLY_CHECK', 'FINAL_TIMEOUT']);
   touch(lead);
 
+  cancelJobs(lead, ['QUALIFY_NUDGE']);
   const intent = qualifier.detectIntent(text);
 
   if (intent === 'stop') {
@@ -409,6 +416,9 @@ async function handleStudentMessage(lead, text, origin = 'whatsapp') {
         }
       } else {
         await answerQuestion(lead, text);
+      }
+      if (lead.stage === 'QUALIFYING' && !lead.temperature && !lead.nudged) {
+        schedule(lead, 'QUALIFY_NUDGE', config.timing.qualifyNudge);
       }
       break;
 
@@ -543,6 +553,28 @@ async function escalateToHead(lead) {
   await notifyCounsellor(lead, `SLA breach: ${previous} has not replied yet`);
 }
 
+// Time-based follow-up: the student went quiet halfway through the questions.
+// Their WhatsApp window is still open, so the approved welcome template is
+// delivered and simply asks the first question again.
+async function nudgeToFinish(lead) {
+  lead.nudged = true;
+  try {
+    await kipps.triggerCampaign(lead, { label: 'Time-based follow-up · Nudge to finish the questions', entry: true, extra: { event: 'qualify_nudge' } });
+  } catch (err) {
+    timeline(lead, 'error', 'Nudge could not be sent', err.message);
+    touch(lead);
+    return;
+  }
+  lead.qaStep = 1;
+  lead.answers = {};
+  lead.awaitingAnswer = true;
+  const wait = Math.round(config.timing.qualifyNudge / 1000);
+  timeline(lead, 'followup', 'Time-based follow-up · Nudge sent on WhatsApp', `Student went quiet mid-questions for ${wait}s → Kipps template`);
+  activity(lead, 'clock', 'went quiet mid-chat → nudged on WhatsApp', 'warn');
+  if (!kipps.live) await say(lead, 'q1');
+  touch(lead);
+}
+
 async function voiceFallback(lead) {
   addTag(lead, 'voice-fallback');
   lead.voice = { status: 'ringing', startedAt: now() };
@@ -650,8 +682,8 @@ async function handleKippsEvent(body) {
 
 // Follow-ups Aria sends in the chat after the result, read from the real conversation.
 const ARIA_FOLLOWUPS = [
-  { id: 'brochure', match: (t) => /drive\.google|brochure/i.test(t) && /https?:\/\//.test(t), title: 'Follow-up #1 · Brochure sent on WhatsApp', icon: 'book', text: 'received the course brochure' },
-  { id: 'scholarship', match: (t) => /scholarship/i.test(t) && /(%|percent|12th)/i.test(t), title: 'Follow-up #2 · Scholarship check sent on WhatsApp', icon: 'coins', text: 'got the scholarship check' },
+  { id: 'brochure', match: (t) => /drive\.google|brochure/i.test(t) && /https?:\/\//.test(t), title: 'Event-based follow-up · Brochure sent on WhatsApp', icon: 'book', text: 'received the course brochure' },
+  { id: 'scholarship', match: (t) => /scholarship/i.test(t) && /(%|percent|12th)/i.test(t), title: 'Event-based follow-up · Scholarship check sent on WhatsApp', icon: 'coins', text: 'got the scholarship check' },
 ];
 function trackAriaFollowup(lead, text) {
   if (!lead.temperature) return;
@@ -734,7 +766,7 @@ function stats() {
   const qualified = count((l) => l.temperature);
   const jobs = store.jobs();
   const followupsSent =
-    jobs.filter((j) => j.status === 'done' && ['SEND_BROCHURE', 'FEE_REMINDER', 'DEADLINE_NUDGE', 'COLD_REENGAGE'].includes(j.type)).length +
+    jobs.filter((j) => j.status === 'done' && ['SEND_BROCHURE', 'FEE_REMINDER', 'DEADLINE_NUDGE', 'COLD_REENGAGE', 'QUALIFY_NUDGE'].includes(j.type)).length +
     leads.reduce((n, l) => n + (l.ariaFollowups?.length || 0), 0);
   const firstReplyTimes = leads
     .map((l) => {

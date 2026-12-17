@@ -291,7 +291,7 @@
     const warm = leads.filter((l) => l.temperature === 'Warm').length;
     const cold = leads.filter((l) => l.temperature === 'Cold').length;
     const applied = leads.filter((l) => l.stage === 'APPLIED').length;
-    const followTypes = ['SEND_BROCHURE', 'FEE_REMINDER', 'DEADLINE_NUDGE', 'COLD_REENGAGE'];
+    const followTypes = ['SEND_BROCHURE', 'FEE_REMINDER', 'DEADLINE_NUDGE', 'COLD_REENGAGE', 'QUALIFY_NUDGE'];
     const followups =
       jobs.filter((j) => j.status === 'done' && followTypes.includes(j.type)).length +
       leads.reduce((n, l) => n + (l.ariaFollowups?.length || 0), 0);

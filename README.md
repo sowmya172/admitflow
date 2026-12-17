@@ -28,7 +28,7 @@ AdmitFlow is a fully automated admission desk that runs on **Kipps Contacts as t
 | **START CHAT** | Right after the form, the student gets a one-tap **Continue on WhatsApp** button with a pre-filled message in their language. Because the student opens the chat, the agent can reply immediately, even before a business-initiated template is approved by Meta | WhatsApp agent number (`WHATSAPP_NUMBER`) |
 | **AI ACTION** | WhatsApp AI agent greets the student in English / हिंदी / తెలుగు and asks 3 qualifying questions (intent, fee budget, joining timeline). The answers become a 0–100 score → **Hot / Warm / Cold** | Campaign workflow (webhook trigger) + WhatsApp agent |
 | **DECIDE** | Hot → counsellor. Warm → nurture. Cold → soft close + re-engage. Silent → voice call. "Talk to a human" → instant handoff | Contact stage + assignee updates |
-| **FOLLOW-UP** | **Event-based:** right after every result (Hot, Warm or Cold) Aria sends the brochure, then the scholarship check (asks the 12th-grade %, replies with the scholarship tier). **Time-based:** fee & scholarship reminder → deadline nudge → re-engagement for cold leads, scheduled by AdmitFlow and sent through Kipps template nodes | WhatsApp agent + campaign node webhooks |
+| **FOLLOW-UP** | **Event-based:** right after every result (Hot, Warm or Cold) Aria sends the brochure, then the scholarship check (asks the 12th-grade %, replies with the scholarship tier). **Time-based:** if the student goes quiet halfway through the questions, AdmitFlow sends the approved `admission_welcome` template after `QUALIFY_NUDGE_DELAY` so they can pick up again; then fee & scholarship reminder → deadline nudge → re-engagement for cold leads, scheduled by AdmitFlow and sent through a Kipps template node (delivered inside the 24-hour window that opens when the student messages) | WhatsApp agent + campaign node webhooks |
 | **ESCALATE** | The assigned counsellor takes over the same WhatsApp chat from the Kipps **Inbox**. If they don't reach the student inside the SLA, the lead is re-assigned to the head counsellor automatically (tag `sla-breach`) | Contact assignee, tags, Kipps Inbox |
 | **VOICE FALLBACK** | No WhatsApp reply in the window → Kipps voice agent calls the student. Interested → back into nurture | Voice campaign |
 
@@ -38,7 +38,7 @@ AdmitFlow is a fully automated admission desk that runs on **Kipps Contacts as t
 |---|---|
 | Contact created/updated in Kipps with tags or custom fields | `server/kipps.js → upsertContact / updateContact` (8 custom fields + 12 tags) |
 | At least 1 AI action (qualify / book / quote / collect) | WhatsApp agent **qualifies** and **collects** intent, budget, timeline |
-| At least 2 automated follow-ups (time- or event-based) | Brochure + scholarship check (event, sent by Aria), fee reminder, deadline nudge, re-engagement (time, AdmitFlow jobs) |
+| At least 2 automated follow-ups (time- or event-based) | Brochure + scholarship check (event, sent by Aria), nudge when the student goes quiet mid-questions (time, Kipps template), fee reminder, deadline nudge, re-engagement (time, AdmitFlow jobs) |
 | Stage change on the contact | `New Enquiry → WhatsApp Sent → Qualifying → Counsellor Assigned / Nurturing / Cold → Applied / Lost` |
 | Bonus: voice fallback when no WhatsApp reply | `NO_REPLY_CHECK` job → Kipps voice campaign |
 | Bonus: Indian languages | Full flow in English, Hindi and Telugu, including free-text answers ("पक्का", "ఈ ఇన్‌టేక్‌లోనే") |

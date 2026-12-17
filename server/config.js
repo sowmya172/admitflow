@@ -72,6 +72,7 @@ module.exports = {
   timing: {
     unit: timeUnit,
     noReplyWait: t('NO_REPLY_WAIT', 60),
+    qualifyNudge: t('QUALIFY_NUDGE_DELAY', 45),
     brochureDelay: t('BROCHURE_DELAY', 4),
     feeReminderDelay: t('FEE_REMINDER_DELAY', 30),
     deadlineNudgeDelay: t('DEADLINE_NUDGE_DELAY', 60),
