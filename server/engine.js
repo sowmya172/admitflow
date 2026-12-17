@@ -648,6 +648,22 @@ async function handleKippsEvent(body) {
   return { ok: true, leadId: lead.id };
 }
 
+// Follow-ups Aria sends in the chat after the result, read from the real conversation.
+const ARIA_FOLLOWUPS = [
+  { id: 'brochure', match: (t) => /drive\.google|brochure/i.test(t) && /https?:\/\//.test(t), title: 'Follow-up #1 · Brochure sent on WhatsApp', icon: 'book', text: 'received the course brochure' },
+  { id: 'scholarship', match: (t) => /scholarship/i.test(t) && /(%|percent|12th)/i.test(t), title: 'Follow-up #2 · Scholarship check sent on WhatsApp', icon: 'coins', text: 'got the scholarship check' },
+];
+function trackAriaFollowup(lead, text) {
+  if (!lead.temperature) return;
+  lead.ariaFollowups ||= [];
+  for (const f of ARIA_FOLLOWUPS) {
+    if (lead.ariaFollowups.includes(f.id) || !f.match(text)) continue;
+    lead.ariaFollowups.push(f.id);
+    timeline(lead, 'followup', f.title, 'Event-based: sent by Aria right after the result');
+    activity(lead, f.icon, f.text, 'info');
+  }
+}
+
 // Kipps sends times in UTC without a zone ("2026-12-17T07:02:36.32"); read them as UTC.
 function parseKippsTime(value) {
   const text = String(value || '');
@@ -689,6 +705,7 @@ async function pollKipps() {
         else {
           pushMessage(lead, 'agent', m.text, { via: 'kipps' });
           if (/1️⃣/.test(m.text)) lead.awaitingAnswer = true;
+          trackAriaFollowup(lead, m.text);
         }
       }
       if (!lead.temperature && ['QUALIFYING', 'CONTACTED'].includes(lead.stage)) {
@@ -716,7 +733,9 @@ function stats() {
   const replied = count((l) => l.lastStudentReplyAt);
   const qualified = count((l) => l.temperature);
   const jobs = store.jobs();
-  const followupsSent = jobs.filter((j) => j.status === 'done' && ['SEND_BROCHURE', 'FEE_REMINDER', 'DEADLINE_NUDGE', 'COLD_REENGAGE'].includes(j.type)).length;
+  const followupsSent =
+    jobs.filter((j) => j.status === 'done' && ['SEND_BROCHURE', 'FEE_REMINDER', 'DEADLINE_NUDGE', 'COLD_REENGAGE'].includes(j.type)).length +
+    leads.reduce((n, l) => n + (l.ariaFollowups?.length || 0), 0);
   const firstReplyTimes = leads
     .map((l) => {
       const first = l.messages.find((m) => m.from === 'agent');
