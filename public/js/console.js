@@ -292,7 +292,9 @@
     const cold = leads.filter((l) => l.temperature === 'Cold').length;
     const applied = leads.filter((l) => l.stage === 'APPLIED').length;
     const followTypes = ['SEND_BROCHURE', 'FEE_REMINDER', 'DEADLINE_NUDGE', 'COLD_REENGAGE'];
-    const followups = jobs.filter((j) => j.status === 'done' && followTypes.includes(j.type)).length;
+    const followups =
+      jobs.filter((j) => j.status === 'done' && followTypes.includes(j.type)).length +
+      leads.reduce((n, l) => n + (l.ariaFollowups?.length || 0), 0);
     const pending = jobs.filter((j) => j.status === 'pending').length;
     const voice = leads.filter((l) => l.tags.includes('voice-fallback')).length;
     const esc_ = leads.filter((l) => l.tags.includes('escalated') || l.tags.includes('sla-breach')).length;
