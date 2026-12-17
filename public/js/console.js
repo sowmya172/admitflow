@@ -761,7 +761,7 @@
       <div class="d-section">
         <h4>Counsellor actions</h4>
         <div class="actions">
-          ${l.counsellor && !l.counsellorContacted && l.stage === 'COUNSELLOR' ? `<button class="btn btn-green" data-action="called">${icon('check')}Log call done</button>` : ''}
+          ${l.counsellor && !l.counsellorContacted && l.stage === 'COUNSELLOR' ? `<button class="btn btn-green" data-action="called">${icon('check')}Mark contacted</button>` : ''}
           <button class="btn btn-hot" data-action="escalate" ${closed ? 'disabled' : ''}>${icon('headset')}Escalate to human</button>
           <button class="btn btn-ghost" data-action="voice" ${closed ? 'disabled' : ''}>${icon('phone')}Trigger voice call</button>
           <button class="btn btn-green" data-action="applied" ${l.stage === 'APPLIED' ? 'disabled' : ''}>${icon('trophy')}Mark applied</button>

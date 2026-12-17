@@ -28,8 +28,8 @@ AdmitFlow is a fully automated admission desk that runs on **Kipps Contacts as t
 | **START CHAT** | Right after the form, the student gets a one-tap **Continue on WhatsApp** button with a pre-filled message in their language. Because the student opens the chat, the agent can reply immediately, even before a business-initiated template is approved by Meta | WhatsApp agent number (`WHATSAPP_NUMBER`) |
 | **AI ACTION** | WhatsApp AI agent greets the student in English / हिंदी / తెలుగు and asks 3 qualifying questions (intent, fee budget, joining timeline). The answers become a 0–100 score → **Hot / Warm / Cold** | Campaign workflow (webhook trigger) + WhatsApp agent |
 | **DECIDE** | Hot → counsellor. Warm → nurture. Cold → soft close + re-engage. Silent → voice call. "Talk to a human" → instant handoff | Contact stage + assignee updates |
-| **FOLLOW-UP** | Brochure (event-based) → fee & scholarship reminder (time-based) → deadline nudge (time-based) → re-engagement for cold leads | Campaign node webhooks |
-| **ESCALATE** | Counsellor gets a WhatsApp alert. If they don't call inside the SLA, the lead is re-assigned to the head counsellor automatically | Contact assignee, tags, WhatsApp alert node |
+| **FOLLOW-UP** | **Event-based:** right after a Warm result Aria sends the brochure, then the scholarship check (asks the 12th-grade %, replies with the scholarship tier). **Time-based:** fee & scholarship reminder → deadline nudge → re-engagement for cold leads, scheduled by AdmitFlow and sent through Kipps template nodes | WhatsApp agent + campaign node webhooks |
+| **ESCALATE** | The assigned counsellor takes over the same WhatsApp chat from the Kipps **Inbox**. If they don't reach the student inside the SLA, the lead is re-assigned to the head counsellor automatically (tag `sla-breach`) | Contact assignee, tags, Kipps Inbox |
 | **VOICE FALLBACK** | No WhatsApp reply in the window → Kipps voice agent calls the student. Interested → back into nurture | Voice campaign |
 
 ### Hackathon checklist
@@ -38,7 +38,7 @@ AdmitFlow is a fully automated admission desk that runs on **Kipps Contacts as t
 |---|---|
 | Contact created/updated in Kipps with tags or custom fields | `server/kipps.js → upsertContact / updateContact` (8 custom fields + 12 tags) |
 | At least 1 AI action (qualify / book / quote / collect) | WhatsApp agent **qualifies** and **collects** intent, budget, timeline |
-| At least 2 automated follow-ups (time- or event-based) | Brochure (event), fee reminder (time), deadline nudge (time), re-engagement (time) |
+| At least 2 automated follow-ups (time- or event-based) | Brochure + scholarship check (event, sent by Aria), fee reminder, deadline nudge, re-engagement (time, AdmitFlow jobs) |
 | Stage change on the contact | `New Enquiry → WhatsApp Sent → Qualifying → Counsellor Assigned / Nurturing / Cold → Applied / Lost` |
 | Bonus: voice fallback when no WhatsApp reply | `NO_REPLY_CHECK` job → Kipps voice campaign |
 | Bonus: Indian languages | Full flow in English, Hindi and Telugu, including free-text answers ("पक्का", "ఈ ఇన్‌టేక్‌లోనే") |
@@ -54,10 +54,10 @@ flowchart LR
   C -->|no reply in window| V[Voice agent call<br/>stage: Voice Follow-up]
   C -->|replies| Q[3 qualifying questions<br/>stage: Qualifying]
   Q --> S{AI score}
-  S -->|≥ 70 Hot| H[Assign counsellor + WhatsApp alert<br/>stage: Counsellor Assigned]
+  S -->|≥ 70 Hot| H[Assign counsellor<br/>takes over chat in Kipps Inbox<br/>stage: Counsellor Assigned]
   S -->|40–69 Warm| W[Nurture<br/>stage: Nurturing]
   S -->|< 40 Cold| K[Soft close<br/>stage: Cold · Re-engage]
-  H -->|not called within SLA| E[Escalate to head counsellor<br/>tag: sla-breach]
+  H -->|not contacted within SLA| E[Escalate to head counsellor<br/>tag: sla-breach]
   W --> W1[Brochure] --> W2[Fee & scholarship reminder] --> W3[Deadline nudge]
   W2 -->|student says YES| H
   W3 -->|student says APPLY| AP[Applied 🎉]
@@ -120,12 +120,34 @@ Kipps can also push events to us at `POST /api/webhooks/kipps` (protected with `
 
 ### Setting up the Kipps side
 
-1. **Custom fields and tags:** fill `.env` and run `npm run setup:kipps`.
-2. **WhatsApp campaign:** in the Kipps workflow builder create a campaign whose first node is the **API / Webhook trigger**. Add:
-   - a **WhatsApp AI agent** node with the qualification prompt (you can generate one with `POST /campaign/workflow/generate-qualification-prompt/`). Ask the agent to answer in `{{preferred_language}}`, ask the three questions, then set the `hot` / `warm` / `cold` tag and `lead_score` field (or call our webhook with `event: qualified`).
-   - a **send-message** node that sends `{{message}}`. Put its id in `KIPPS_NODE_MESSAGE`. Every follow-up (brochure, fee reminder, deadline nudge, counsellor alert) enters here with the text already rendered in the student's language. You can also create one node per follow-up and set `KIPPS_NODE_BROCHURE`, `KIPPS_NODE_FEE_REMINDER`, etc.
-3. **Voice campaign:** a second campaign with a webhook trigger and a voice-call node. Put its UUID in `KIPPS_VOICE_CAMPAIGN_UUID`.
-4. Put the WhatsApp campaign UUID in `KIPPS_CAMPAIGN_UUID` and restart. The sidebar will show **Live · Kipps connected**.
+This is the exact setup used for the demo.
+
+**1. Contacts: custom fields and tags**
+Fill `.env` and run `npm run setup:kipps`. It creates 8 custom fields (`course`, `city`, `intake`, `preferred_language`, `stage`, `lead_score`, `lead_temperature`, `counsellor`) and the tags (`admission-enquiry`, `hot` / `warm` / `cold`, `escalated`, `sla-breach`, `voice-fallback`, `applied`, `lost`, `lang-en` / `lang-hi` / `lang-te`).
+
+**2. WhatsApp AI agent ("Aria – Admissions")**
+Create a WhatsApp agent on the institute number and paste [docs/aria-agent-instructions.md](docs/aria-agent-instructions.md) into **Default Instructions**. Aria greets the student, asks the three qualifying questions in their language, classifies Hot / Warm / Cold, sends the brochure and matching scholarship tier, and hands off to a counsellor. Turn on **AI Follow-up When Customer Goes Quiet** so Kipps nudges students who stop mid-chat. Use a fast model (Flash / Flash-Lite) and temperature 0.3.
+
+**3. Workflow campaign**
+
+```
+website_form (API / Webhook trigger) ──Received──► welcome_message (WhatsApp Template: admission_welcome)
+no_reply_voice (API / Webhook trigger) ──Received──► voice_call (Phone Call, voice agent)      [optional]
+```
+
+- On **website_form**, add Parameter Mapping `course → course`, `city → city`, `intake → intake` so later steps can use them.
+- On **welcome_message**, choose the WhatsApp number and the `admission_welcome` template, with body parameters `1 = {{first_name}}` and `2 = {{course}}`.
+- Copy the campaign id into `KIPPS_CAMPAIGN_UUID` and the website_form node id (the part before `/inbound/` in its webhook URL, e.g. `dndnode_1`) into `KIPPS_TRIGGER_NODE`.
+- For the voice fallback, put the second trigger's node id in `KIPPS_VOICE_TRIGGER_NODE`. AdmitFlow calls it when a student hasn't replied within `NO_REPLY_WAIT`.
+- Start the campaign. Kipps sends campaign messages and calls between 9 AM and 8 PM in the campaign timezone.
+
+**4. Who starts the chat**
+WhatsApp only lets a business start a conversation with an approved template, and Meta delivers those only when the business account has a payment method. So the success page also shows **Continue on WhatsApp**: a `wa.me` link with the student's name and course pre-filled. The student taps Send, the chat is student-initiated (free, any time of day), and Aria replies straight away. Set `WHATSAPP_NUMBER` to show the button. Both paths end in the same Aria conversation, so nothing else changes.
+
+**5. Optional follow-up nodes**
+To have Kipps send AdmitFlow's own follow-ups (brochure, fee reminder, deadline nudge, counsellor alert) on WhatsApp, add a template node per follow-up and put its node id in `KIPPS_NODE_BROCHURE`, `KIPPS_NODE_FEE_REMINDER`, `KIPPS_NODE_DEADLINE`, `KIPPS_NODE_REENGAGE`, `KIPPS_NODE_COUNSELLOR_ALERT` (or one generic `KIPPS_NODE_MESSAGE` node that sends `{{message}}`). Without them, Aria covers the brochure and scholarship follow-ups inside the chat and AdmitFlow still tracks every stage on the contact.
+
+Restart after editing `.env`. The console sidebar shows **Live · Kipps connected**.
 
 Every variable in the webhook body (`first_name`, `course`, `city`, `intake`, `preferred_language`, `stage`, `lead_score`, `counsellor`, `brochure_url`, `apply_url`, `message`, `followup`) can be used inside Kipps templates.
 
@@ -133,8 +155,8 @@ Every variable in the webhook body (`first_name`, `course`, `city`, `intake`, `p
 
 ## 5. Escalation and handoff design
 
-- **Hot lead:** least-loaded counsellor is assigned (`assignee` on the Kipps contact), the student is told who will call, and the counsellor gets a WhatsApp alert with the reason.
-- **SLA watchdog:** if the counsellor hasn't logged the call within `COUNSELLOR_SLA`, the lead is re-assigned to the head counsellor, tagged `sla-breach`, and both are alerted.
+- **Hot lead:** the least-loaded counsellor is assigned (`counsellor` field and `assignee` on the Kipps contact) and the student is told a counsellor will reply on WhatsApp. The counsellor opens the same chat in the Kipps **Inbox**, switches on manual reply and takes over from Aria, so the student never has to repeat themselves. With `KIPPS_NODE_COUNSELLOR_ALERT` set, the counsellor also gets a WhatsApp alert.
+- **SLA watchdog:** if the counsellor hasn't marked the student as contacted within `COUNSELLOR_SLA`, the lead is re-assigned to the head counsellor and tagged `sla-breach`.
 - **Student asks for a human** at any point: instant handoff, no matter where the bot was in the flow.
 - **Buying signals during nurture** ("YES" to scholarships) are escalated, so warm leads that heat up don't wait for the deadline nudge.
 - **Silence:** the voice agent calls. If the call fails too, a final timeout closes the lead as Lost so the pipeline stays clean.
@@ -182,8 +204,10 @@ Delays are configurable. Use `TIME_UNIT=seconds` for a live demo and `TIME_UNIT=
 | `KIPPS_CAMPAIGN_UUID` | WhatsApp campaign with a webhook trigger |
 | `KIPPS_TRIGGER_NODE` | Node id of that trigger (from its webhook URL, e.g. `dndnode_1`) |
 | `KIPPS_NODE_MESSAGE`, `KIPPS_NODE_*` | Node ids for follow-ups |
-| `KIPPS_VOICE_CAMPAIGN_UUID` | Voice fallback campaign |
+| `KIPPS_VOICE_TRIGGER_NODE` | Node id of a second API trigger (connected to a Phone Call node) used for the voice fallback |
+| `KIPPS_VOICE_CAMPAIGN_UUID` | Or: a separate voice campaign for the fallback |
 | `WHATSAPP_NUMBER` | Agent's WhatsApp number with country code, for the "Continue on WhatsApp" button |
+| `INSTITUTE_NAME`, `BROCHURE_URL`, `APPLY_URL` | Institute name and the links sent in follow-ups (a sample brochure is in `public/brochure.pdf`) |
 | `WEBHOOK_SECRET` | Shared secret for `/api/webhooks/kipps` |
 | `COUNSELLORS`, `HEAD_COUNSELLOR` | `name:whatsapp:kipps_user_uuid` list |
 | `TIME_UNIT`, `NO_REPLY_WAIT`, `BROCHURE_DELAY`, `FEE_REMINDER_DELAY`, `DEADLINE_NUDGE_DELAY`, `COUNSELLOR_SLA`, `COLD_REENGAGE_DELAY`, `FINAL_TIMEOUT` | Follow-up timing |
