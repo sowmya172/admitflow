@@ -164,8 +164,9 @@ async function workflow() {
   const coldDone = await waitFor(cold.id, (l) => (l.timeline || []).some((t) => /Re-engagement/i.test(t.title)), 10000);
   check('FOLLOW-UP', 'Cold lead gets a re-engagement message', (coldDone.timeline || []).some((t) => /Re-engagement/i.test(t.title)));
 
-  const voice = await waitFor(silent.id, (l) => l.stage === 'VOICE', 10000);
-  check('VOICE', 'No reply → voice call fallback', voice.stage === 'VOICE', voice.stage);
+  // The simulated call can finish quickly, so check the lasting tag, not the current stage.
+  const voice = await waitFor(silent.id, (l) => l.tags.includes('voice-fallback'), 10000);
+  check('VOICE', 'No reply → voice call fallback', voice.tags.includes('voice-fallback'), voice.stage);
 
   const sla = await waitFor(hot.id, (l) => l.tags.includes('sla-breach'), 10000);
   check('ESCALATION', 'Counsellor SLA missed → head counsellor', sla.tags.includes('sla-breach'), sla.counsellor?.name);
