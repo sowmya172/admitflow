@@ -235,7 +235,7 @@ async function runJob(job, lead) {
 
     case 'FEE_REMINDER':
       if (lead.stage !== 'NURTURING') return 'skipped';
-      await say(lead, 'fee', { label: 'Follow-up #2 · Fee & scholarship reminder (time-based)' });
+      if (!(await say(lead, 'fee', { label: 'Follow-up #2 · Fee & scholarship reminder (time-based)' }))) return 'skipped';
       timeline(lead, 'followup', 'Follow-up #2 · Fee & scholarship reminder sent', 'Time-based');
       activity(lead, 'coins', 'got the fee & scholarship reminder', 'info');
       touch(lead);
@@ -243,7 +243,7 @@ async function runJob(job, lead) {
 
     case 'DEADLINE_NUDGE':
       if (!['NURTURING', 'COUNSELLOR'].includes(lead.stage)) return 'skipped';
-      await say(lead, 'deadline', { label: 'Follow-up #3 · Deadline nudge (time-based)' });
+      if (!(await say(lead, 'deadline', { label: 'Follow-up #3 · Deadline nudge (time-based)' }))) return 'skipped';
       timeline(lead, 'followup', 'Follow-up #3 · Deadline nudge sent', `Intake ${lead.intake}`);
       activity(lead, 'clock', `was nudged about the ${lead.intake} deadline`, 'warn');
       touch(lead);
@@ -256,7 +256,10 @@ async function runJob(job, lead) {
 
     case 'COLD_REENGAGE':
       if (lead.stage !== 'COLD') return 'skipped';
-      await say(lead, 'reengage', { label: 'Follow-up · Re-engagement (time-based)' });
+      if (!(await say(lead, 'reengage', { label: 'Follow-up · Re-engagement (time-based)' }))) {
+        schedule(lead, 'FINAL_TIMEOUT', config.timing.finalTimeout);
+        return 'skipped';
+      }
       timeline(lead, 'followup', 'Re-engagement message sent', 'New scholarship announcement');
       schedule(lead, 'FINAL_TIMEOUT', config.timing.finalTimeout);
       touch(lead);
@@ -645,6 +648,14 @@ async function handleKippsEvent(body) {
   return { ok: true, leadId: lead.id };
 }
 
+// Kipps sends times in UTC without a zone ("2026-12-17T07:02:36.32"); read them as UTC.
+function parseKippsTime(value) {
+  const text = String(value || '');
+  if (!text) return 0;
+  const hasZone = /(z|[+-]\d\d:?\d\d)$/i.test(text);
+  return Date.parse(hasZone ? text : `${text}Z`) || 0;
+}
+
 // Live mode: pick up replies + qualification tags straight from Kipps.
 function extractMessages(data) {
   const list = Array.isArray(data) ? data : data?.results || data?.messages || data?.data || data?.conversation || [];
@@ -658,7 +669,7 @@ function extractMessages(data) {
       id: String(m.id || m.uuid || m.message_id || `${m.created_at}-${m.text || m.message}`),
       text: m.text || m.message || m.body || m.content || '',
       fromUser: /^(user|customer|inbound|contact)$/i.test(String(m.role || m.sender || m.direction || m.from_type || m.type || '')),
-      at: Date.parse(m.created_at || m.timestamp || m.time || '') || 0,
+      at: parseKippsTime(m.created_at || m.timestamp || m.time),
     }))
     .filter((m) => m.text);
 }
