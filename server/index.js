@@ -22,8 +22,9 @@ app.use((req, res, next) => {
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'"
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-src " + config.kipps.appUrl
   );
+  res.setHeader('Permissions-Policy', `microphone=(self "${config.kipps.appUrl}")`);
   next();
 });
 
@@ -115,7 +116,8 @@ app.get('/api/config', (req, res) => {
     kipps: {
       baseUrl: config.kipps.baseUrl,
       campaignConfigured: Boolean(config.kipps.campaignUuid),
-      voiceConfigured: Boolean(config.kipps.voiceCampaignUuid),
+      voiceConfigured: Boolean(config.kipps.voiceAgentId || config.kipps.voiceTriggerNode || config.kipps.voiceCampaignUuid),
+      voiceCallUrl: config.kipps.voiceAgentId ? `${config.kipps.appUrl}/iframe-voice-bot/${encodeURIComponent(config.kipps.voiceAgentId)}/call` : '',
     },
     timing: Object.fromEntries(Object.entries(config.timing).map(([k, v]) => [k, typeof v === 'number' ? v : v])),
   });
@@ -127,16 +129,35 @@ app.post(
   asyncRoute(async (req, res) => {
     const input = validateEnquiry(req.body);
     const existing = store.leadByPhone(engine.normalisePhone(input.phone));
-    if (existing && Date.now() - existing.createdAt < 10 * 60_000) {
-      return res.json({ ok: true, duplicate: true, preview: existing.messages.filter((m) => m.from === 'agent').slice(0, 2).map((m) => m.text) });
+    // A double click on submit, not a new enquiry
+    if (existing && !['LOST', 'APPLIED'].includes(existing.stage) && Date.now() - existing.createdAt < 60_000) {
+      return res.json({ ok: true, duplicate: true, callRef: existing.callRef, preview: existing.messages.filter((m) => m.from === 'agent').slice(0, 2).map((m) => m.text) });
     }
     const lead = await engine.createEnquiry(input);
     const previewVars = { name: lead.name.split(' ')[0], course: lead.courseName, institute: config.institute, intake: lead.intake };
     res.status(201).json({
       ok: true,
       language: lead.language,
+      callRef: lead.callRef,
       preview: [render(lead.language, 'greet', previewVars), render(lead.language, 'q1', previewVars)],
     });
+  })
+);
+
+// The enquiry page asks whether Aria is calling, and reports how the call went
+app.get('/api/calls/:ref', rateLimit({ windowMs: 60_000, max: 90 }), (req, res) => {
+  const status = engine.webCallStatus(req.params.ref);
+  if (!status) return res.status(404).json({ error: 'Unknown call' });
+  res.json(status);
+});
+app.post(
+  '/api/calls/:ref',
+  rateLimit({ windowMs: 60_000, max: 30 }),
+  asyncRoute(async (req, res) => {
+    const event = String(req.body?.event || '');
+    if (!['accepted', 'declined', 'missed', 'ended'].includes(event)) throw badRequest('Unknown event');
+    if (!(await engine.webCallEvent(req.params.ref, event))) return res.status(404).json({ error: 'Unknown call' });
+    res.json({ ok: true });
   })
 );
 

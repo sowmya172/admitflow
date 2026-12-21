@@ -52,6 +52,11 @@ module.exports = {
     password,
     campaignUuid: env('KIPPS_CAMPAIGN_UUID'),
     triggerNode: env('KIPPS_TRIGGER_NODE'),
+    voiceAgentId: env('KIPPS_VOICE_AGENT_ID'),
+    appUrl: env('KIPPS_APP_URL', 'https://app.kipps.ai').replace(/\/+$/, ''),
+    callMode: env('VOICE_CALLS', 'browser').toLowerCase() === 'phone' ? 'phone' : 'browser',
+    welcomeCall: env('WELCOME_CALL', 'on').toLowerCase() !== 'off',
+    callHours: env('VOICE_CALL_HOURS', '9-21').split('-').map(Number),
     voiceCampaignUuid: env('KIPPS_VOICE_CAMPAIGN_UUID'),
     voiceTriggerNode: env('KIPPS_VOICE_TRIGGER_NODE'),
     nodes: {

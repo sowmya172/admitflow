@@ -132,7 +132,7 @@
               <label class="consent">
                 <input type="checkbox" name="consent" />
                 <span class="box">✓</span>
-                <span>I agree to receive admission updates on WhatsApp and a call from a counsellor. Reply STOP anytime.</span>
+                <span>I agree to receive admission updates on WhatsApp and a call from our AI assistant or a counsellor. Reply STOP anytime.</span>
               </label>
             </fieldset>
           </div>
@@ -173,6 +173,11 @@
             <span id="waBtnText">Continue on WhatsApp</span>
           </a>
           <p class="wa-hint" id="waHint" hidden>Opens WhatsApp with your message ready. Just press send and Aria replies.</p>
+
+          <div class="talk" id="talk" hidden>
+            <button class="btn btn-ghost talk-btn" id="talkBtn" type="button"><span data-icon="phone"></span> <span id="talkText">Talk to Aria now</span></button>
+            <p class="wa-hint" id="talkHint">A free voice call in your browser with our AI assistant. Allow the microphone when asked.</p>
+          </div>
 
           <div class="success-actions">
             <button class="btn btn-ghost" id="againBtn" type="button">New enquiry</button>
@@ -218,6 +223,19 @@
     <span class="dot">•</span>
     <span>Admissions desk powered by Kipps.AI Contacts &amp; WhatsApp Agent</span>
   </footer>
+
+  <div class="call" id="call" role="dialog" aria-modal="true" aria-labelledby="callTitle" hidden>
+    <div class="call-card">
+      <div class="call-avatar" id="callAvatar">A</div>
+      <h3 id="callTitle"></h3>
+      <p id="callText"></p>
+      <div class="call-frame" id="callFrame" hidden></div>
+      <div class="call-actions">
+        <button class="call-btn no" id="callNo" type="button"><span data-icon="x"></span><em id="callNoText"></em></button>
+        <button class="call-btn yes" id="callYes" type="button"><span data-icon="phone"></span><em id="callYesText"></em></button>
+      </div>
+    </div>
+  </div>
 
   <script src="/js/shared.js"></script>
   <script src="/js/landing.js"></script>

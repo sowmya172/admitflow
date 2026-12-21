@@ -4,6 +4,7 @@
 //                                                           ├─ Warm ─► brochure → fee reminder → deadline nudge
 //                                                           ├─ Cold ─► soft close → re-engage → lost
 //                                                           └─ silent ─► voice call fallback
+const crypto = require('crypto');
 const config = require('./config');
 const store = require('./store');
 const events = require('./events');
@@ -27,6 +28,9 @@ const CONVERSATIONAL = new Set(['greet', 'q1', 'q2', 'q3', 'invalid']);
 // Replies Aria's own instructions already cover inside the chat.
 const ARIA_HANDLES = new Set(['hot', 'cold', 'brochure', 'scholarship', 'human', 'applied', 'stop', 'voiceWarm']);
 
+// The ready-made text behind the "Continue on WhatsApp" button (public/js/landing.js).
+const OPENING_MESSAGE = /I just enquired about .+ on your website|वेबसाइट पर .+ के बारे में पूछताछ|వెబ్‌సైట్‌లో .+ గురించి ఎంక్వైరీ/i;
+
 const FOLLOWUP_NODES = {
   brochure: 'brochure',
   voiceWarm: 'brochure',
@@ -45,6 +49,9 @@ const JOB_LABELS = {
   COLD_REENGAGE: 'Follow-up · Re-engagement',
   FINAL_TIMEOUT: 'Final timeout → mark lost',
   VOICE_OUTCOME: 'Voice call result',
+  CALL_CHECK: 'Voice call in progress',
+  WELCOME_CALL: 'Thank-you call',
+  WELCOME_CHECK: 'Thank-you call in progress',
 };
 
 let simulator = null;
@@ -222,7 +229,32 @@ async function runJob(job, lead) {
   switch (job.type) {
     case 'NO_REPLY_CHECK':
       if (lead.lastStudentReplyAt || lead.stage !== 'CONTACTED') return 'skipped';
+      if (lead.welcomeCall?.status === 'ringing' || onWebCall(lead)) {
+        // Still on the thank-you call: decide once it ends.
+        schedule(lead, 'NO_REPLY_CHECK', CALL_CHECK_MS);
+        return 'skipped';
+      }
+      if (lead.welcomeCall?.said) {
+        // They already told us on the thank-you call, so we don't ring again.
+        const { said } = lead.welcomeCall;
+        await voiceResult(lead, { answered: true, interested: !NOT_INTERESTED.test(said), said });
+        return 'done';
+      }
+      if (lead.webCall?.seconds >= TALKED_SECONDS) {
+        await talkedToAria(lead);
+        return 'done';
+      }
       await voiceFallback(lead);
+      return 'done';
+
+    case 'WELCOME_CALL':
+      if (CLOSED.has(lead.stage)) return 'skipped';
+      await welcomeCall(lead);
+      return 'done';
+
+    case 'WELCOME_CHECK':
+      if (lead.welcomeCall?.status !== 'ringing') return 'skipped';
+      await checkWelcomeCall(lead);
       return 'done';
 
     case 'QUALIFY_NUDGE':
@@ -279,6 +311,11 @@ async function runJob(job, lead) {
       activity(lead, 'x', 'went silent and was marked lost', 'danger');
       return 'done';
 
+    case 'CALL_CHECK':
+      if (lead.stage !== 'VOICE' || !lead.voice?.callId) return 'skipped';
+      await checkCall(lead);
+      return 'done';
+
     case 'VOICE_OUTCOME':
       await sim().resolveVoiceCall(lead);
       return 'done';
@@ -326,6 +363,7 @@ async function createEnquiry(input, demo = null) {
     updatedAt: now(),
     lastStudentReplyAt: null,
     demo: demo || { persona: null, autopilot: false },
+    callRef: browserCalls() ? crypto.randomUUID() : null,
   };
 
   // One open conversation per WhatsApp number: a new enquiry replaces an older open one.
@@ -367,6 +405,9 @@ async function createEnquiry(input, demo = null) {
   lead.qaStep = 1;
   await say(lead, 'q1');
   await setStage(lead, 'CONTACTED', 'Greeting + first qualifying question sent');
+
+  // Aria rings straight away to say thank you
+  if (config.kipps.welcomeCall && (config.kipps.voiceAgentId || !kipps.live)) schedule(lead, 'WELCOME_CALL', WELCOME_DELAY_MS);
 
   // 3 · FOLLOW-UP — if they never reply, the voice agent calls them
   schedule(lead, 'NO_REPLY_CHECK', config.timing.noReplyWait);
@@ -421,7 +462,12 @@ async function handleStudentMessage(lead, text, origin = 'whatsapp') {
         // Aria (Kipps agent) asks the questions. When she has just asked one
         // (options 1️⃣ 2️⃣ 3️⃣), this reply is the answer, so we score it too.
         if (lead.stage !== 'QUALIFYING') await setStage(lead, 'QUALIFYING', 'Student replied on WhatsApp');
-        if (lead.awaitingAnswer && !lead.temperature) {
+        if (OPENING_MESSAGE.test(text) && !lead.temperature) {
+          // Student tapped "Continue on WhatsApp" again: Aria restarts from question 1.
+          lead.awaitingAnswer = false;
+          lead.qaStep = 1;
+          lead.answers = {};
+        } else if (lead.awaitingAnswer && !lead.temperature) {
           lead.awaitingAnswer = false;
           await answerQuestion(lead, text);
         }
@@ -586,39 +632,260 @@ async function nudgeToFinish(lead) {
   touch(lead);
 }
 
+// ── browser calls ───────────────────────────────────────────────────
+// Without a phone number in Kipps, Aria rings on the enquiry page instead. The page
+// asks for its call status with a random reference, so it never sees lead data.
+
+function browserCalls() {
+  return kipps.live && config.kipps.callMode === 'browser' && Boolean(config.kipps.voiceAgentId);
+}
+
+const pageOpen = (lead) => now() - (lead.pageSeenAt || 0) < 12_000;
+
+const onWebCall = (lead) =>
+  ['ringing', 'talking'].includes(lead.webCall?.status) && now() - lead.webCall.startedAt < CALL_MAX_MS;
+
+function ringBrowser(lead, reason) {
+  lead.webCall = { id: store.id('call'), status: 'ringing', reason, startedAt: now() };
+  timeline(lead, 'voice', reason === 'welcome' ? 'Aria is calling to say thank you' : 'Aria is calling: no WhatsApp reply', 'Ringing on the enquiry page');
+  activity(lead, 'phone', reason === 'welcome' ? 'is getting a thank-you call from Aria' : 'did not reply → voice agent calling', reason === 'welcome' ? 'info' : 'warn');
+  events.emit('voice', { leadId: lead.id, status: 'ringing', name: lead.name, reason });
+  touch(lead);
+}
+
+const leadByCallRef = (ref) => (ref ? store.leads().find((l) => l.callRef === ref) : null);
+
+function webCallStatus(ref) {
+  const lead = leadByCallRef(ref);
+  if (!lead) return null;
+  lead.pageSeenAt = now();
+  return { ring: lead.webCall?.status === 'ringing', callId: lead.webCall?.id || null, reason: lead.webCall?.reason || null };
+}
+
+async function webCallEvent(ref, event) {
+  const lead = leadByCallRef(ref);
+  if (!lead) return false;
+  const waiting = lead.stage === 'VOICE';
+
+  if (event === 'accepted') {
+    if (lead.webCall?.status === 'talking') return true;
+    lead.webCall = { id: store.id('call'), reason: 'student', startedAt: now(), ...(lead.webCall?.status === 'ringing' ? lead.webCall : {}), status: 'talking', acceptedAt: now() };
+    if (waiting) {
+      cancelJobs(lead, ['FINAL_TIMEOUT']);
+      schedule(lead, 'FINAL_TIMEOUT', CALL_MAX_MS);
+    }
+    events.emit('voice', { leadId: lead.id, status: 'answered', name: lead.name });
+    timeline(lead, 'voice', 'Student is talking to Aria', 'Browser voice call');
+    touch(lead);
+    return true;
+  }
+
+  const talked = event === 'ended' && lead.webCall?.status === 'talking';
+  const unanswered = event !== 'ended' && lead.webCall?.status === 'ringing';
+  if (!talked && !unanswered) return true;
+
+  if (talked) {
+    const seconds = Math.round((now() - lead.webCall.acceptedAt) / 1000);
+    Object.assign(lead.webCall, { status: 'ended', seconds });
+    timeline(lead, 'voice', 'Call with Aria ended', `Lasted ${seconds}s · details in Kipps Call History`);
+  } else {
+    lead.webCall.status = event;
+    events.emit('voice', { leadId: lead.id, status: 'no-answer', name: lead.name });
+    timeline(lead, 'voice', event === 'declined' ? 'Student declined the call' : 'Call not answered');
+  }
+  if (waiting) {
+    cancelJobs(lead, ['FINAL_TIMEOUT']);
+    if (lead.webCall.seconds >= TALKED_SECONDS) await talkedToAria(lead);
+    else schedule(lead, 'FINAL_TIMEOUT', config.timing.finalTimeout);
+  }
+  touch(lead);
+  return true;
+}
+
+// A real conversation with Aria shows interest, so the lead goes to nurture.
+async function talkedToAria(lead) {
+  if (lead.temperature) return;
+  lead.voice = { ...(lead.voice || {}), status: 'answered', endedAt: now() };
+  timeline(lead, 'voice', 'Student spoke to Aria', `${lead.webCall.seconds}s on the voice call`);
+  await qualify(lead, { score: 55, temperature: 'Warm', by: 'Voice call with Aria' });
+}
+
+// Ring the student. Returns the Kipps call, or the reason it wasn't placed.
+async function placeCall(lead, reason) {
+  if (kipps.live && !withinCallHours()) {
+    return { problem: `Outside calling hours (${config.kipps.callHours.join(':00 to ')}:00 IST)` };
+  }
+  try {
+    const call = await kipps.triggerVoiceCall(lead, reason);
+    return call ? { call } : { problem: 'Set KIPPS_VOICE_AGENT_ID to let the voice agent call' };
+  } catch (err) {
+    return { problem: String(err.data?.detail || err.data?.error || err.data?.message || err.message).slice(0, 200) };
+  }
+}
+
+// Thank-you call right after the form. WhatsApp carries on as usual next to it.
+async function welcomeCall(lead) {
+  const recent = store.leads().some(
+    (l) => l.id !== lead.id && l.phone === lead.phone && l.welcomeCall?.callId && now() - l.welcomeCall.startedAt < WELCOME_GAP_MS
+  );
+  if (browserCalls()) {
+    if (lead.webCall) return;
+    if (pageOpen(lead)) ringBrowser(lead, 'welcome');
+    else timeline(lead, 'voice', 'Thank-you call not shown', 'Browser calls need the page open on https or localhost');
+    touch(lead);
+    return;
+  }
+  if (recent) {
+    timeline(lead, 'voice', 'Thank-you call skipped', 'This number was called less than 2 minutes ago');
+    touch(lead);
+    return;
+  }
+
+  lead.welcomeCall = { status: 'starting', startedAt: now() };
+  const { call, problem } = await placeCall(lead, 'thank-you call');
+  if (!call) {
+    lead.welcomeCall.status = 'not-placed';
+    timeline(lead, 'error', 'Thank-you call not placed', problem);
+    touch(lead);
+    return;
+  }
+
+  lead.welcomeCall.callId = call.id || null;
+  lead.welcomeCall.status = kipps.live && call.id ? 'ringing' : 'placed';
+  timeline(lead, 'voice', 'Aria is calling to say thank you', 'Right after the enquiry form');
+  activity(lead, 'phone', 'is getting a thank-you call from Aria', 'info');
+  events.emit('voice', { leadId: lead.id, status: 'ringing', name: lead.name, reason: 'welcome' });
+  touch(lead);
+  if (lead.welcomeCall.status === 'ringing') schedule(lead, 'WELCOME_CHECK', CALL_CHECK_MS);
+}
+
+async function checkWelcomeCall(lead) {
+  const result = await readCall(lead.welcomeCall);
+  if (!result) {
+    schedule(lead, 'WELCOME_CHECK', CALL_CHECK_MS);
+    return;
+  }
+  Object.assign(lead.welcomeCall, { status: result.answered ? 'answered' : 'no-answer', said: result.said, endedAt: now() });
+  events.emit('voice', { leadId: lead.id, status: lead.welcomeCall.status, name: lead.name });
+  if (result.answered) timeline(lead, 'voice', 'Thank-you call answered', result.said ? `Student said: "${result.said.slice(0, 160)}"` : '');
+  else timeline(lead, 'voice', 'Thank-you call not answered', result.reason);
+  touch(lead);
+}
+
 async function voiceFallback(lead) {
   addTag(lead, 'voice-fallback');
-  lead.voice = { status: 'ringing', startedAt: now() };
+  lead.voice = { status: 'starting', startedAt: now() };
   await setStage(lead, 'VOICE', `No WhatsApp reply in ${Math.round(config.timing.noReplyWait / 1000)}s window`);
-  try {
-    await kipps.triggerVoiceCall(lead);
-    timeline(lead, 'voice', 'Voice agent is calling', 'Kipps voice campaign triggered');
-  } catch (err) {
-    timeline(lead, 'error', 'Voice call failed to start', err.message);
+
+  if (browserCalls()) {
+    if (pageOpen(lead)) {
+      ringBrowser(lead, 'fallback');
+    } else {
+      lead.voice.status = 'not-placed';
+      timeline(lead, 'voice', 'Voice call not placed', 'The student closed the page and no phone number is connected');
+      touch(lead);
+    }
+    schedule(lead, 'FINAL_TIMEOUT', config.timing.finalTimeout);
+    return;
   }
+
+  const { call, problem } = await placeCall(lead, 'no-reply fallback');
+  if (!call) {
+    lead.voice.status = 'not-placed';
+    timeline(lead, 'error', 'Voice call not placed', problem);
+    touch(lead);
+    schedule(lead, 'FINAL_TIMEOUT', config.timing.finalTimeout);
+    return;
+  }
+
+  lead.voice.status = 'ringing';
+  lead.voice.callId = call.id || null;
+  timeline(lead, 'voice', 'Voice agent is calling', `Kipps voice agent is ringing the student in ${lead.languageLabel}`);
   pushMessage(lead, 'system', '📞 No reply on WhatsApp, so the voice agent is calling the student');
   activity(lead, 'phone', 'did not reply → voice agent calling', 'warn');
   events.emit('voice', { leadId: lead.id, status: 'ringing', name: lead.name });
   touch(lead);
 
-  if (kipps.live) schedule(lead, 'FINAL_TIMEOUT', config.timing.finalTimeout);
-  else schedule(lead, 'VOICE_OUTCOME', 9000);
+  if (!kipps.live) schedule(lead, 'VOICE_OUTCOME', 9000);
+  else if (lead.voice.callId) schedule(lead, 'CALL_CHECK', CALL_CHECK_MS);
+  else schedule(lead, 'FINAL_TIMEOUT', config.timing.finalTimeout);
 }
 
-async function voiceResult(lead, { answered, interested }) {
+function withinCallHours() {
+  const [from, to] = config.kipps.callHours;
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Kolkata' }).format(now()));
+  return hour >= from && hour < to;
+}
+
+// What the student said on the call. Kipps returns the transcript as a list of turns or as text.
+function studentWords(transcript) {
+  let turns = transcript;
+  if (typeof turns === 'string') {
+    try {
+      turns = JSON.parse(turns);
+    } catch {
+      return [...turns.matchAll(/^\s*(?:user|customer|human)\s*:\s*(.+)$/gim)].map((m) => m[1].trim());
+    }
+  }
+  if (turns && !Array.isArray(turns)) turns = turns.items || turns.messages || turns.transcript || [];
+  return (Array.isArray(turns) ? turns : [])
+    .filter((x) => /^(user|customer|human)$/i.test(x?.role || x?.speaker || ''))
+    .map((x) => [].concat(x.content ?? x.text ?? x.message ?? '').filter((p) => typeof p === 'string').join(' ').trim())
+    .filter(Boolean);
+}
+
+const CALL_CHECK_MS = 8000;
+const WELCOME_DELAY_MS = 4000;
+const TALKED_SECONDS = 20;
+const WELCOME_GAP_MS = 2 * 60_000;
+const CALL_MAX_MS = 10 * 60_000;
+const NOT_INTERESTED = /not interested|no interest|don'?t call|do not call|wrong number|already joined|रुचि नहीं|नहीं चाहिए|ఆసక్తి లేదు|వద్దు/i;
+
+// How a call ended and what the student said, or null while it is still going on.
+async function readCall(state) {
+  const age = now() - state.startedAt;
+  let call = null;
+  try {
+    call = await kipps.getPhoneCall(state.callId);
+  } catch {
+    // Temporary error: the next check tries again.
+  }
+  const status = String(call?.call_end_status || 'started').toLowerCase();
+  const said = studentWords(call?.call_transcript);
+
+  if (status === 'started' && age < CALL_MAX_MS) return null;
+  if (status === 'completed') {
+    // The transcript can arrive a little after the call ends.
+    state.waits = (state.waits || 0) + 1;
+    if (!said.length && state.waits <= 4) return null;
+    return { answered: true, said: said.join(' ') };
+  }
+  return { answered: false, said: '', reason: status === 'started' ? 'No result from Kipps' : `Kipps call status: ${status}` };
+}
+
+async function checkCall(lead) {
+  const result = await readCall(lead.voice);
+  if (!result) {
+    schedule(lead, 'CALL_CHECK', CALL_CHECK_MS);
+    return;
+  }
+  await voiceResult(lead, { ...result, interested: result.answered && !NOT_INTERESTED.test(result.said) });
+}
+
+async function voiceResult(lead, { answered, interested, said = '', reason = '' }) {
   lead.voice = { ...(lead.voice || {}), status: answered ? 'answered' : 'no-answer', endedAt: now() };
   events.emit('voice', { leadId: lead.id, status: lead.voice.status, name: lead.name });
   if (answered && interested) {
-    timeline(lead, 'voice', 'Voice call answered: student is interested', 'Moving to nurture');
+    timeline(lead, 'voice', 'Voice call answered: student is interested', said ? `Student said: "${said.slice(0, 160)}"` : 'Moving to nurture');
     pushMessage(lead, 'system', '📞 Call answered: student is interested');
     await say(lead, 'voiceWarm');
     await qualify(lead, { score: 55, temperature: 'Warm', by: 'Voice agent call' });
   } else if (answered) {
-    timeline(lead, 'voice', 'Voice call answered: not interested right now');
+    timeline(lead, 'voice', 'Voice call answered: not interested right now', said ? `Student said: "${said.slice(0, 160)}"` : '');
     pushMessage(lead, 'system', '📞 Call answered: not interested right now');
     await qualify(lead, { score: 20, temperature: 'Cold', by: 'Voice agent call' });
   } else {
-    timeline(lead, 'voice', 'Voice call not answered', 'Waiting for a final reply window');
+    timeline(lead, 'voice', 'Voice call not answered', reason || 'Waiting for a final reply window');
     pushMessage(lead, 'system', '📞 Call not answered');
     schedule(lead, 'FINAL_TIMEOUT', config.timing.finalTimeout);
     touch(lead);
@@ -820,4 +1087,6 @@ module.exports = {
   voiceResult,
   stats,
   start,
+  webCallStatus,
+  webCallEvent,
 };

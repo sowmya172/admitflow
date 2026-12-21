@@ -46,6 +46,7 @@
     'GET /api/v1/contacts/contacts/': 'Dedupe: find contact by phone',
     'PATCH /api/v1/contacts/contacts/{id}/': 'Stage, tags, score, counsellor updates',
     'POST /campaign/webhook/{campaign}/inbound/': 'Start WhatsApp agent / voice call',
+    'POST /speech/phone-call/': 'Voice agent calls the student',
     'POST /campaign/webhook/{campaign}/{node}/inbound/': 'Enter workflow at a follow-up node',
     'GET /integrations/whatsapp-conversation-by-number/': 'Read WhatsApp replies',
     'GET /api/v1/contacts/view-details/{phone}/': 'Read AI qualification tags',
@@ -919,14 +920,14 @@
 
   // ── voice call card ─────────────────────────────
   let voiceTimer = 0;
-  function voiceCard({ status, name }) {
+  function voiceCard({ status, name, reason }) {
     const card = $('#voiceCard');
     clearTimeout(voiceTimer);
     card.hidden = false;
     card.classList.remove('out', 'ended', 'ok', 'miss');
     $('#voiceName').textContent = name;
     if (status === 'ringing') {
-      $('#voiceLabel').textContent = 'No WhatsApp reply · AI voice agent calling';
+      $('#voiceLabel').textContent = reason === 'welcome' ? 'Thank-you call · AI voice agent calling' : 'No WhatsApp reply · AI voice agent calling';
       voiceTimer = setTimeout(() => hideVoice(), 14000);
     } else {
       card.classList.add('ended', status === 'answered' ? 'ok' : 'miss');

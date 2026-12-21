@@ -214,7 +214,21 @@ async function triggerCampaign(lead, { node = '', label, extra, entry = false } 
   return request('POST', path, webhookBody(lead, extra), { label, mock: { status: 'accepted' } });
 }
 
-async function triggerVoiceCall(lead) {
+async function triggerVoiceCall(lead, reason = 'no-reply fallback') {
+  // The voice agent rings the student's phone directly. room_name must be unique per call.
+  if (kipps.voiceAgentId) {
+    return request('POST', '/speech/phone-call/', {
+      voicebot: kipps.voiceAgentId,
+      to_phone_number: lead.phone,
+      room_name: `admitflow-${lead.id}-${Date.now()}`,
+      call_origin: 'outbound',
+      call_end_status: 'started',
+    }, {
+      label: `Voice agent calls the student (${reason})`,
+      mock: { id: fakeUuid(), call_end_status: 'started' },
+    });
+  }
+
   // Either a separate voice campaign, or a second API trigger inside the main campaign.
   const node = kipps.voiceTriggerNode;
   const uuid = kipps.voiceCampaignUuid || (node ? kipps.campaignUuid : '') || (live ? '' : 'demo-voice-campaign');
@@ -227,6 +241,10 @@ async function triggerVoiceCall(lead) {
     label: 'Start voice call (no-reply fallback)',
     mock: { status: 'accepted' },
   });
+}
+
+async function getPhoneCall(id) {
+  return request('GET', `/speech/phone-call/${id}/`, undefined, { label: 'Read voice call result' });
 }
 
 async function getConversation(phone) {
@@ -281,6 +299,7 @@ module.exports = {
   listAssignees,
   triggerCampaign,
   triggerVoiceCall,
+  getPhoneCall,
   getConversation,
   ensureWorkspace,
   CUSTOM_FIELDS,

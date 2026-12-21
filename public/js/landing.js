@@ -139,6 +139,7 @@
       if (!res.ok) throw new Error(body.error || 'Could not submit, please try again.');
       showSuccess(body.preview || []);
       setupWhatsApp(data);
+      setupTalk(data, body.callRef);
     } catch (err) {
       flag(null, err.message);
     } finally {
@@ -210,7 +211,127 @@
     hint.hidden = false;
   }
 
+  // ── voice calls with Aria in the browser ─────────
+  const CALL_TEXT = {
+    en: { talk: 'Talk to Aria now', ringing: 'Aria is calling…', welcome: 'Thank you for reaching out! Aria would like to talk to you.', fallback: "You haven't replied on WhatsApp yet. Shall we talk instead?", talking: 'You are talking to Aria', allow: 'Allow the microphone when asked, then speak normally.', yes: 'Accept', no: 'Decline', end: 'End call' },
+    hi: { talk: 'अभी Aria से बात करें', ringing: 'Aria कॉल कर रही है…', welcome: 'संपर्क करने के लिए धन्यवाद! Aria आपसे बात करना चाहती है।', fallback: 'आपने अभी WhatsApp पर जवाब नहीं दिया। क्या हम बात करें?', talking: 'आप Aria से बात कर रहे हैं', allow: 'माइक्रोफ़ोन की अनुमति दें और बात करें।', yes: 'उठाएँ', no: 'काटें', end: 'कॉल समाप्त करें' },
+    te: { talk: 'ఇప్పుడే Aria తో మాట్లాడండి', ringing: 'Aria కాల్ చేస్తోంది…', welcome: 'మమ్మల్ని సంప్రదించినందుకు ధన్యవాదాలు! Aria మీతో మాట్లాడాలనుకుంటోంది.', fallback: 'మీరు ఇంకా WhatsApp లో రిప్లై ఇవ్వలేదు. మాట్లాడుదామా?', talking: 'మీరు Aria తో మాట్లాడుతున్నారు', allow: 'మైక్రోఫోన్‌కు అనుమతి ఇచ్చి మాట్లాడండి.', yes: 'ఎత్తండి', no: 'వద్దు', end: 'కాల్ ముగించండి' },
+  };
+  const callBox = $('#call');
+  let caller = null;
+  let pollTimer = 0;
+  let missTimer = 0;
+  let ringTimer = 0;
+  let audio = null;
+  let lastRing = null;
+
+  const report = (event) =>
+    fetch(`/api/calls/${caller.ref}`, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ event }) }).catch(() => {});
+
+  function ringTone() {
+    try {
+      audio = audio || new AudioContext();
+      const t = audio.currentTime;
+      [0, 0.5].forEach((d) =>
+        [440, 480].forEach((hz) => {
+          const osc = audio.createOscillator();
+          const gain = audio.createGain();
+          osc.frequency.value = hz;
+          gain.gain.setValueAtTime(0.08, t + d);
+          gain.gain.setValueAtTime(0, t + d + 0.38);
+          osc.connect(gain).connect(audio.destination);
+          osc.start(t + d);
+          osc.stop(t + d + 0.4);
+        })
+      );
+    } catch {
+      // No sound: the call screen is enough.
+    }
+  }
+
+  function stopRinging() {
+    clearInterval(ringTimer);
+    clearTimeout(missTimer);
+  }
+
+  function showRinging(reason) {
+    const { text } = caller;
+    callBox.dataset.state = 'ringing';
+    $('#callTitle').textContent = text.ringing;
+    $('#callText').textContent = text[reason] || text.welcome;
+    $('#callYesText').textContent = text.yes;
+    $('#callNoText').textContent = text.no;
+    $('#callYes').hidden = false;
+    callBox.hidden = false;
+    $('#callYes').focus();
+    ringTone();
+    ringTimer = setInterval(ringTone, 3000);
+    missTimer = setTimeout(() => closeCall('missed'), 30000);
+  }
+
+  function startCall() {
+    stopRinging();
+    const { url, text, details } = caller;
+    callBox.dataset.state = 'talking';
+    $('#callTitle').textContent = text.talking;
+    $('#callText').textContent = text.allow;
+    $('#callNoText').textContent = text.end;
+    $('#callYes').hidden = true;
+    const frame = document.createElement('iframe');
+    frame.src = `${url}/?${new URLSearchParams({ autocall: 'true', ...details })}`;
+    frame.allow = 'microphone; autoplay';
+    frame.title = 'Voice call with Aria';
+    $('#callFrame').replaceChildren(frame);
+    $('#callFrame').hidden = false;
+    callBox.hidden = false;
+    $('#callNo').focus();
+    report('accepted');
+  }
+
+  function closeCall(event) {
+    if (callBox.hidden) return;
+    stopRinging();
+    $('#callFrame').replaceChildren();
+    $('#callFrame').hidden = true;
+    callBox.hidden = true;
+    report(event);
+  }
+
+  async function checkForCall() {
+    if (!caller || !callBox.hidden) return;
+    try {
+      const call = await fetch(`/api/calls/${caller.ref}`).then((r) => r.json());
+      if (call.ring && call.callId !== lastRing && callBox.hidden) {
+        lastRing = call.callId;
+        showRinging(call.reason);
+      }
+    } catch {
+      // Offline for a moment: the next check tries again.
+    }
+  }
+
+  function setupTalk(data, ref) {
+    clearInterval(pollTimer);
+    const url = cfg && cfg.kipps && cfg.kipps.voiceCallUrl;
+    // Browsers only allow the microphone on https or localhost.
+    const ready = Boolean(url && ref && window.isSecureContext);
+    $('#talk').hidden = !ready;
+    if (!ready) return;
+    const course = (cfg.courses.find((c) => c.id === data.course) || {}).name || '';
+    caller = { url, ref, text: CALL_TEXT[data.language] || CALL_TEXT.en, details: { caller_id: ref, call_origin: 'click-to-call', course } };
+    $('#talkText').textContent = caller.text.talk;
+    checkForCall();
+    pollTimer = setInterval(checkForCall, 3000);
+  }
+
+  $('#talkBtn').addEventListener('click', () => caller && callBox.hidden && startCall());
+  $('#callYes').addEventListener('click', startCall);
+  $('#callNo').addEventListener('click', () => closeCall(callBox.dataset.state === 'talking' ? 'ended' : 'declined'));
+  window.addEventListener('pagehide', () => closeCall(callBox.dataset.state === 'talking' ? 'ended' : 'missed'));
+
   $('#againBtn').addEventListener('click', () => {
+    clearInterval(pollTimer);
+    caller = null;
     form.reset();
     $$('input[name="intake"]')[0] && ($$('input[name="intake"]')[0].checked = true);
     $$('input[name="language"]')[0] && ($$('input[name="language"]')[0].checked = true);

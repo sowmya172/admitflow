@@ -30,7 +30,8 @@ AdmitFlow is a fully automated admission desk that runs on **Kipps Contacts as t
 | **DECIDE** | Hot → counsellor. Warm → nurture. Cold → soft close + re-engage. Silent → voice call. "Talk to a human" → instant handoff | Contact stage + assignee updates |
 | **FOLLOW-UP** | **Event-based:** right after every result (Hot, Warm or Cold) Aria sends the brochure, then the scholarship check (asks the 12th-grade %, replies with the scholarship tier). **Time-based:** if the student goes quiet halfway through the questions, AdmitFlow triggers the approved `admission_welcome` template after `QUALIFY_NUDGE_DELAY` so they can pick up again (Meta delivers templates once the WhatsApp Business account has a payment method); then fee & scholarship reminder → deadline nudge → re-engagement for cold leads, scheduled by AdmitFlow and sent through a Kipps template node (delivered inside the 24-hour window that opens when the student messages) | WhatsApp agent + campaign node webhooks |
 | **ESCALATE** | The assigned counsellor takes over the same WhatsApp chat from the Kipps **Inbox**. If they don't reach the student inside the SLA, the lead is re-assigned to the head counsellor automatically (tag `sla-breach`) | Contact assignee, tags, Kipps Inbox |
-| **VOICE FALLBACK** | No WhatsApp reply in the window → Kipps voice agent calls the student. Interested → back into nurture | Voice campaign |
+| **THANK-YOU CALL** | A few seconds after the form, the page rings: "Aria is calling…". The student accepts and talks to the Kipps voice agent in the browser, no phone number needed. With `VOICE_CALLS=phone` and a number linked in Kipps, Aria rings their phone instead | Voice agent (web call / phone call API) |
+| **VOICE FALLBACK** | No WhatsApp reply in the window → Aria calls again. A conversation of 20 seconds or more moves the lead to Warm nurture; no answer → final timeout. In phone mode AdmitFlow also reads the call result and transcript to decide Warm or Cold | Voice agent |
 
 ### Hackathon checklist
 
@@ -40,7 +41,7 @@ AdmitFlow is a fully automated admission desk that runs on **Kipps Contacts as t
 | At least 1 AI action (qualify / book / quote / collect) | WhatsApp agent **qualifies** and **collects** intent, budget, timeline |
 | At least 2 automated follow-ups (time- or event-based) | Brochure + scholarship check (event, sent by Aria), nudge when the student goes quiet mid-questions (time, Kipps template), fee reminder, deadline nudge, re-engagement (time, AdmitFlow jobs) |
 | Stage change on the contact | `New Enquiry → WhatsApp Sent → Qualifying → Counsellor Assigned / Nurturing / Cold → Applied / Lost` |
-| Bonus: voice fallback when no WhatsApp reply | `NO_REPLY_CHECK` job → Kipps voice campaign |
+| Bonus: voice fallback when no WhatsApp reply | `NO_REPLY_CHECK` job → `voiceFallback` → Kipps voice agent rings on the enquiry page (or the phone, with a linked number) |
 | Bonus: Indian languages | Full flow in English, Hindi and Telugu, including free-text answers ("पक्का", "ఈ ఇన్‌టేక్‌లోనే") |
 
 ---
@@ -105,7 +106,9 @@ All calls go through `server/kipps.js`. Every request is also written to a maske
 | `POST /api/v1/contacts/tags/` | One-time setup: hot, warm, cold, escalated, sla-breach, voice-fallback, applied, lost, lang-* |
 | `POST /campaign/webhook/{campaign_uuid}/inbound/` | Start the WhatsApp AI agent workflow for a new lead |
 | `POST /campaign/webhook/{campaign_uuid}/{node_id}/inbound/` | Enter the workflow directly at a follow-up node (brochure, fee reminder, deadline, re-engage, counsellor alert) |
-| `POST /campaign/webhook/{voice_campaign_uuid}/inbound/` | Voice-call fallback |
+| `POST /speech/phone-call/` | Voice fallback: the voice agent rings the student's phone |
+| `GET /speech/phone-call/{id}/` | Read how the call ended and what the student said |
+| `POST /campaign/webhook/{voice_campaign_uuid}/inbound/` | Voice fallback through a workflow instead (optional) |
 | `GET /integrations/whatsapp-conversation-by-number/` | Pick up student replies (live mode poller) |
 | `GET /api/v1/contacts/view-details/{phone}/` | Read the qualification tags the Kipps agent sets |
 | `POST /api/login/` | Optional JWT auth if you use account credentials instead of an API key |
@@ -161,7 +164,7 @@ Every variable in the webhook body (`first_name`, `course`, `city`, `intake`, `p
 - **SLA watchdog:** if the counsellor hasn't marked the student as contacted within `COUNSELLOR_SLA`, the lead is re-assigned to the head counsellor and tagged `sla-breach`.
 - **Student asks for a human** at any point: instant handoff, no matter where the bot was in the flow.
 - **Buying signals during nurture** ("YES" to scholarships) are escalated, so warm leads that heat up don't wait for the deadline nudge.
-- **Silence:** the voice agent calls. If the call fails too, a final timeout closes the lead as Lost so the pipeline stays clean.
+- **Silence:** the voice agent calls. If nobody answers or the call can't be placed, a final timeout closes the lead as Lost so the pipeline stays clean.
 
 ---
 
@@ -206,7 +209,11 @@ Delays are configurable. Use `TIME_UNIT=seconds` for a live demo and `TIME_UNIT=
 | `KIPPS_CAMPAIGN_UUID` | WhatsApp campaign with a webhook trigger |
 | `KIPPS_TRIGGER_NODE` | Node id of that trigger (from its webhook URL, e.g. `dndnode_1`) |
 | `KIPPS_NODE_MESSAGE`, `KIPPS_NODE_*` | Node ids for follow-ups |
-| `KIPPS_VOICE_TRIGGER_NODE` | Node id of a second API trigger (connected to a Phone Call node) used for the voice fallback |
+| `KIPPS_VOICE_AGENT_ID` | Voice agent that calls silent students and takes browser calls after the form. The browser call needs `https` or `localhost` |
+| `WELCOME_CALL` | Thank-you call right after the form, `on` or `off` (default `on`) |
+| `VOICE_CALLS` | `browser` (default, free) or `phone` (needs a phone number linked to the agent in Kipps) |
+| `VOICE_CALL_HOURS` | Hours when phones may be called, IST (default `9-21`) |
+| `KIPPS_VOICE_TRIGGER_NODE` | Alternative: node id of a second API trigger (connected to a Phone Call node) used for the voice fallback |
 | `KIPPS_VOICE_CAMPAIGN_UUID` | Or: a separate voice campaign for the fallback |
 | `WHATSAPP_NUMBER` | Agent's WhatsApp number with country code, for the "Continue on WhatsApp" button |
 | `INSTITUTE_NAME`, `BROCHURE_URL`, `APPLY_URL` | Institute name and the links sent in follow-ups (a sample brochure is in `public/brochure.pdf`) |
