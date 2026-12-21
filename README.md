@@ -31,7 +31,8 @@ AdmitFlow is a fully automated admission desk that runs on **Kipps Contacts as t
 | **FOLLOW-UP** | **Event-based:** right after every result (Hot, Warm or Cold) Aria sends the brochure, then the scholarship check (asks the 12th-grade %, replies with the scholarship tier). **Time-based:** if the student goes quiet halfway through the questions, AdmitFlow triggers the approved `admission_welcome` template after `QUALIFY_NUDGE_DELAY` so they can pick up again (Meta delivers templates once the WhatsApp Business account has a payment method); then fee & scholarship reminder → deadline nudge → re-engagement for cold leads, scheduled by AdmitFlow and sent through a Kipps template node (delivered inside the 24-hour window that opens when the student messages) | WhatsApp agent + campaign node webhooks |
 | **ESCALATE** | The assigned counsellor takes over the same WhatsApp chat from the Kipps **Inbox**. If they don't reach the student inside the SLA, the lead is re-assigned to the head counsellor automatically (tag `sla-breach`) | Contact assignee, tags, Kipps Inbox |
 | **THANK-YOU CALL** | A few seconds after the form, the page rings: "Aria is calling…". The student accepts and talks to the Kipps voice agent in the browser, no phone number needed. With `VOICE_CALLS=phone` and a number linked in Kipps, Aria rings their phone instead | Voice agent (web call / phone call API) |
-| **VOICE FALLBACK** | No WhatsApp reply in the window → Aria calls again. A conversation of 20 seconds or more moves the lead to Warm nurture; no answer → final timeout. In phone mode AdmitFlow also reads the call result and transcript to decide Warm or Cold | Voice agent |
+| **AFTER THE CALL** | One tap on **Get the brochure on WhatsApp** sends a ready message. Because the student writes first, Aria can answer at once with the brochure, the fee of their course and scholarships, no template needed | WhatsApp agent |
+| **VOICE FALLBACK** | No WhatsApp reply in the window → Aria calls the student. In the browser, a conversation of 20 seconds or more moves the lead to Warm nurture; no answer → final timeout. In phone mode a student who already got the thank-you call is not called twice (`WELCOME_CALL=off` keeps the call for silent students only) | Voice agent |
 
 ### Hackathon checklist
 
@@ -106,8 +107,8 @@ All calls go through `server/kipps.js`. Every request is also written to a maske
 | `POST /api/v1/contacts/tags/` | One-time setup: hot, warm, cold, escalated, sla-breach, voice-fallback, applied, lost, lang-* |
 | `POST /campaign/webhook/{campaign_uuid}/inbound/` | Start the WhatsApp AI agent workflow for a new lead |
 | `POST /campaign/webhook/{campaign_uuid}/{node_id}/inbound/` | Enter the workflow directly at a follow-up node (brochure, fee reminder, deadline, re-engage, counsellor alert) |
-| `POST /speech/phone-call/` | Voice fallback: the voice agent rings the student's phone |
-| `GET /speech/phone-call/{id}/` | Read how the call ended and what the student said |
+| `POST /speech/outbound-sip-call/` | Thank-you call and voice fallback: the voice agent rings the student's phone |
+| `GET /speech/phone-call/{id}/` | Read how the call ended, when Kipps returns a call id |
 | `POST /campaign/webhook/{voice_campaign_uuid}/inbound/` | Voice fallback through a workflow instead (optional) |
 | `GET /integrations/whatsapp-conversation-by-number/` | Pick up student replies (live mode poller) |
 | `GET /api/v1/contacts/view-details/{phone}/` | Read the qualification tags the Kipps agent sets |
@@ -212,6 +213,7 @@ Delays are configurable. Use `TIME_UNIT=seconds` for a live demo and `TIME_UNIT=
 | `KIPPS_VOICE_AGENT_ID` | Voice agent that calls silent students and takes browser calls after the form. The browser call needs `https` or `localhost` |
 | `WELCOME_CALL` | Thank-you call right after the form, `on` or `off` (default `on`) |
 | `VOICE_CALLS` | `browser` (default, free) or `phone` (needs a phone number linked to the agent in Kipps) |
+| `KIPPS_PHONE_NUMBER` | Number linked to the voice agent in Kipps, with +91 (phone mode only) |
 | `VOICE_CALL_HOURS` | Hours when phones may be called, IST (default `9-21`) |
 | `KIPPS_VOICE_TRIGGER_NODE` | Alternative: node id of a second API trigger (connected to a Phone Call node) used for the voice fallback |
 | `KIPPS_VOICE_CAMPAIGN_UUID` | Or: a separate voice campaign for the fallback |
@@ -273,14 +275,11 @@ admitflow/
 
 ---
 
-## 9. Demo video script (≤ 5 min)
+## 9. Known limits
 
-1. **0:00 Problem** (30s): leads lost to slow follow-up and language gaps.
-2. **0:30 Student view** (60s): fill the form in Telugu → success screen shows the WhatsApp greeting.
-3. **1:30 Console** (90s): the lead appears live; open it, answer the three questions from the WhatsApp preview, watch the score ring, tags and the Kipps contact fields update, stage moves to Counsellor Assigned.
-4. **3:00 Automation** (60s): click **Simulate enquiries**; show warm leads getting brochure → fee reminder → deadline nudge, a silent lead triggering the voice call, an SLA breach escalating to the head counsellor.
-5. **4:00 Kipps** (45s): Kipps API tab: every contact create / patch and campaign webhook, with the request bodies.
-6. **4:45 Wrap-up** (15s).
+- **Templates need Meta billing.** Without a payment method on the WhatsApp Business account, Meta refuses business-initiated templates (error 131042). The console shows "WhatsApp template not delivered", and the student starts the chat with one tap instead.
+- **Phone call results stay in Kipps.** The outbound call API returns no call id, so in phone mode the conversation is read in Kipps **Call Logs**. The Hot / Warm / Cold score comes from the WhatsApp answers.
+- **One call per enquiry in phone mode.** If the thank-you call was already placed, a silent student isn't called a second time. Set `WELCOME_CALL=off` to use the call purely as the no-reply fallback.
 
 ## 10. What's next
 

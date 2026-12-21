@@ -53,7 +53,7 @@ function record(entry) {
   events.emit('api', item);
 }
 
-async function request(method, path, body, { label, mock } = {}) {
+async function request(method, path, body, { label, mock, keepResponse } = {}) {
   const started = Date.now();
 
   if (!live) {
@@ -83,6 +83,7 @@ async function request(method, path, body, { label, mock } = {}) {
     record({
       method, path, label, mode: 'live', status: res.status, ok: res.ok, ms: Date.now() - started, request: body,
       error: res.ok ? undefined : JSON.stringify(data).slice(0, 300),
+      response: keepResponse ? redact(data) : undefined,
     });
     if (!res.ok) {
       const err = new Error(`Kipps ${method} ${path} → ${res.status}`);
@@ -215,18 +216,22 @@ async function triggerCampaign(lead, { node = '', label, extra, entry = false } 
 }
 
 async function triggerVoiceCall(lead, reason = 'no-reply fallback') {
-  // The voice agent rings the student's phone directly. room_name must be unique per call.
-  if (kipps.voiceAgentId) {
-    return request('POST', '/speech/phone-call/', {
-      voicebot: kipps.voiceAgentId,
-      to_phone_number: lead.phone,
-      room_name: `admitflow-${lead.id}-${Date.now()}`,
-      call_origin: 'outbound',
-      call_end_status: 'started',
+  // The voice agent rings the student's phone from the number linked to it in Kipps.
+  if (kipps.voiceAgentId && (kipps.phoneNumber || !live)) {
+    const data = await request('POST', '/speech/outbound-sip-call/', {
+      voicebot_id: kipps.voiceAgentId,
+      did_number: kipps.phoneNumber,
+      end_user_number: lead.phone,
+      participant_identity: lead.name,
+      participant_name: lead.name,
+      contact_id: lead.kippsContactId || undefined,
     }, {
       label: `Voice agent calls the student (${reason})`,
-      mock: { id: fakeUuid(), call_end_status: 'started' },
+      mock: { id: fakeUuid() },
+      keepResponse: true,
     });
+    if (data?.error) throw new Error(String(data.error));
+    return { id: data?.id || data?.call_id || data?.phone_call_id || data?.phone_call?.id || data?.phone_call || null };
   }
 
   // Either a separate voice campaign, or a second API trigger inside the main campaign.

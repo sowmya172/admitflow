@@ -186,6 +186,11 @@
 
   // Lets the student open the chat themselves. A chat the student starts
   // needs no approved template, so the agent can reply straight away.
+  const DETAILS_TEXT = {
+    en: { msg: (n, c) => `Hi Aria, I'm ${n}. We just spoke on the call about ${c}. Please send me the brochure, fees and scholarship details.`, label: 'Get the brochure on WhatsApp', hint: 'Spoke to Aria? Tap and press send. She replies with the brochure, fees and scholarships.' },
+    hi: { msg: (n, c) => `नमस्ते Aria, मैं ${n} हूँ। अभी कॉल पर ${c} के बारे में बात हुई। कृपया ब्रोशर, फीस और स्कॉलरशिप की जानकारी भेजें।`, label: 'WhatsApp पर ब्रोशर पाएँ', hint: 'Aria से बात हो गई? टैप करके भेजें, वह ब्रोशर, फीस और स्कॉलरशिप भेजेगी।' },
+    te: { msg: (n, c) => `నమస్తే Aria, నేను ${n}. ఇప్పుడే కాల్‌లో ${c} గురించి మాట్లాడాం. దయచేసి బ్రోచర్, ఫీజు, స్కాలర్‌షిప్ వివరాలు పంపండి.`, label: 'WhatsApp లో బ్రోచర్ పొందండి', hint: 'Aria తో మాట్లాడారా? ట్యాప్ చేసి పంపండి, బ్రోచర్, ఫీజు, స్కాలర్‌షిప్ వివరాలు వస్తాయి.' },
+  };
   const WA_TEXT = {
     en: { msg: (n, c) => `Hi, I'm ${n}. I just enquired about ${c} on your website.`, label: 'Continue on WhatsApp', sub: 'Tap below to start chatting with Aria on WhatsApp.' },
     hi: { msg: (n, c) => `नमस्ते, मैं ${n} हूँ। मैंने अभी वेबसाइट पर ${c} के बारे में पूछताछ की है।`, label: 'WhatsApp पर बात करें', sub: 'नीचे टैप करें और WhatsApp पर Aria से बात करें।' },
@@ -209,6 +214,13 @@
     $('.success-sub').textContent = t.sub;
     btn.hidden = false;
     hint.hidden = false;
+
+    // After Aria's call: one tap asks her for everything in writing
+    const d = DETAILS_TEXT[data.language] || DETAILS_TEXT.en;
+    $('#detailsBtn').href = `https://wa.me/${number}?text=${encodeURIComponent(d.msg(name, course))}`;
+    $('#detailsText').textContent = d.label;
+    $('#detailsHint').textContent = d.hint;
+    $('#afterCall').hidden = !cfg.kipps.voiceConfigured;
   }
 
   // ── voice calls with Aria in the browser ─────────

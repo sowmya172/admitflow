@@ -29,6 +29,8 @@ const CONVERSATIONAL = new Set(['greet', 'q1', 'q2', 'q3', 'invalid']);
 const ARIA_HANDLES = new Set(['hot', 'cold', 'brochure', 'scholarship', 'human', 'applied', 'stop', 'voiceWarm']);
 
 // The ready-made text behind the "Continue on WhatsApp" button (public/js/landing.js).
+// The one behind "Get the brochure on WhatsApp": a request, not an answer to a question.
+const DETAILS_MESSAGE = /just spoke on the call about .+ send me the brochure|कॉल पर .+ ब्रोशर|కాల్‌లో .+ బ్రోచర్/i;
 const OPENING_MESSAGE = /I just enquired about .+ on your website|वेबसाइट पर .+ के बारे में पूछताछ|వెబ్‌సైట్‌లో .+ గురించి ఎంక్వైరీ/i;
 
 const FOLLOWUP_NODES = {
@@ -234,6 +236,12 @@ async function runJob(job, lead) {
         schedule(lead, 'NO_REPLY_CHECK', CALL_CHECK_MS);
         return 'skipped';
       }
+      if (kipps.live && lead.welcomeCall?.status === 'placed') {
+        // Kipps rang them but doesn't share the result: never ring the same student twice.
+        timeline(lead, 'voice', 'No second call', 'Already called after the enquiry · see Kipps Call Logs');
+        touch(lead);
+        return 'done';
+      }
       if (lead.welcomeCall?.said) {
         // They already told us on the thank-you call, so we don't ring again.
         const { said } = lead.welcomeCall;
@@ -404,7 +412,7 @@ async function createEnquiry(input, demo = null) {
   await say(lead, 'greet');
   lead.qaStep = 1;
   await say(lead, 'q1');
-  await setStage(lead, 'CONTACTED', 'Greeting + first qualifying question sent');
+  await setStage(lead, 'CONTACTED', kipps.live ? 'Welcome template handed to Kipps' : 'Greeting + first qualifying question sent');
 
   // Aria rings straight away to say thank you
   if (config.kipps.welcomeCall && (config.kipps.voiceAgentId || !kipps.live)) schedule(lead, 'WELCOME_CALL', WELCOME_DELAY_MS);
@@ -462,7 +470,10 @@ async function handleStudentMessage(lead, text, origin = 'whatsapp') {
         // Aria (Kipps agent) asks the questions. When she has just asked one
         // (options 1️⃣ 2️⃣ 3️⃣), this reply is the answer, so we score it too.
         if (lead.stage !== 'QUALIFYING') await setStage(lead, 'QUALIFYING', 'Student replied on WhatsApp');
-        if (OPENING_MESSAGE.test(text) && !lead.temperature) {
+        if (DETAILS_MESSAGE.test(text)) {
+          lead.wantsDetails = true;
+          timeline(lead, 'whatsapp', 'Asked for the brochure after the call', 'One tap on the enquiry page');
+        } else if (OPENING_MESSAGE.test(text) && !lead.temperature) {
           // Student tapped "Continue on WhatsApp" again: Aria restarts from question 1.
           lead.awaitingAnswer = false;
           lead.qaStep = 1;
@@ -717,7 +728,7 @@ async function placeCall(lead, reason) {
   }
   try {
     const call = await kipps.triggerVoiceCall(lead, reason);
-    return call ? { call } : { problem: 'Set KIPPS_VOICE_AGENT_ID to let the voice agent call' };
+    return call ? { call } : { problem: 'Set KIPPS_VOICE_AGENT_ID and KIPPS_PHONE_NUMBER to let the voice agent call' };
   } catch (err) {
     return { problem: String(err.data?.detail || err.data?.error || err.data?.message || err.message).slice(0, 200) };
   }
@@ -763,6 +774,11 @@ async function checkWelcomeCall(lead) {
   const result = await readCall(lead.welcomeCall);
   if (!result) {
     schedule(lead, 'WELCOME_CHECK', CALL_CHECK_MS);
+    return;
+  }
+  if (result.unknown) {
+    lead.welcomeCall.status = 'placed';
+    touch(lead);
     return;
   }
   Object.assign(lead.welcomeCall, { status: result.answered ? 'answered' : 'no-answer', said: result.said, endedAt: now() });
@@ -847,8 +863,10 @@ async function readCall(state) {
   let call = null;
   try {
     call = await kipps.getPhoneCall(state.callId);
-  } catch {
-    // Temporary error: the next check tries again.
+  } catch (err) {
+    // A temporary error is tried again. Not found or not allowed means Kipps won't share it.
+    if ([401, 403, 404].includes(err.status)) state.refused = (state.refused || 0) + 1;
+    if (state.refused >= 3) return { unknown: true };
   }
   const status = String(call?.call_end_status || 'started').toLowerCase();
   const said = studentWords(call?.call_transcript);
@@ -867,6 +885,12 @@ async function checkCall(lead) {
   const result = await readCall(lead.voice);
   if (!result) {
     schedule(lead, 'CALL_CHECK', CALL_CHECK_MS);
+    return;
+  }
+  if (result.unknown) {
+    lead.voice.status = 'placed';
+    schedule(lead, 'FINAL_TIMEOUT', config.timing.finalTimeout);
+    touch(lead);
     return;
   }
   await voiceResult(lead, { ...result, interested: result.answered && !NOT_INTERESTED.test(result.said) });
@@ -964,6 +988,12 @@ const ARIA_FOLLOWUPS = [
   { id: 'scholarship', match: (t) => /scholarship/i.test(t) && /(%|percent|12th)/i.test(t), title: 'Event-based follow-up · Scholarship check sent on WhatsApp', icon: 'coins', text: 'got the scholarship check' },
 ];
 function trackAriaFollowup(lead, text) {
+  if (lead.wantsDetails && /brochure|ब्रोशर|బ్రోచర్/i.test(text) && /https?:\/\//.test(text)) {
+    lead.wantsDetails = false;
+    timeline(lead, 'followup', 'Event-based follow-up · Brochure sent after the call', 'Sent by Aria on WhatsApp');
+    activity(lead, 'book', 'got the brochure after the call', 'info');
+    return;
+  }
   if (!lead.temperature) return;
   lead.ariaFollowups ||= [];
   for (const f of ARIA_FOLLOWUPS) {
@@ -996,6 +1026,7 @@ function extractMessages(data) {
       text: m.text || m.message || m.body || m.content || '',
       fromUser: /^(user|customer|inbound|contact)$/i.test(String(m.role || m.sender || m.direction || m.from_type || m.type || '')),
       at: parseKippsTime(m.created_at || m.timestamp || m.time),
+      failed: m.delivery_status === 'delivery_failed',
     }))
     .filter((m) => m.text);
 }
@@ -1011,6 +1042,12 @@ async function pollKipps() {
         lead.seenKippsIds.push(m.id);
         // Older chats on the same number belong to earlier enquiries.
         if (m.at && m.at < lead.createdAt - 60_000) continue;
+        if (m.failed) {
+          // Meta refused it (e.g. no payment method), so the student never saw it.
+          if (!lead.deliveryFailed) timeline(lead, 'whatsapp', 'WhatsApp template not delivered', 'Refused by Meta · the student can still start the chat from the enquiry page');
+          lead.deliveryFailed = true;
+          continue;
+        }
         if (m.fromUser) await handleStudentMessage(lead, m.text, 'kipps');
         else {
           pushMessage(lead, 'agent', m.text, { via: 'kipps' });

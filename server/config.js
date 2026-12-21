@@ -36,7 +36,7 @@ module.exports = {
   port: num('PORT', 4000),
   mode,
   institute: env('INSTITUTE_NAME', 'Nova Institute of Technology'),
-   whatsappNumber: env('WHATSAPP_NUMBER',917288031261).replace(/\D/g, ''),
+  whatsappNumber: env('WHATSAPP_NUMBER', '917288031261').replace(/\D/g, ''),
 
   brochureUrl: env('BROCHURE_URL', 'https://example.edu/brochure.pdf'),
   applyUrl: env('APPLY_URL', 'https://example.edu/apply'),
@@ -53,6 +53,7 @@ module.exports = {
     campaignUuid: env('KIPPS_CAMPAIGN_UUID'),
     triggerNode: env('KIPPS_TRIGGER_NODE'),
     voiceAgentId: env('KIPPS_VOICE_AGENT_ID'),
+    phoneNumber: env('KIPPS_PHONE_NUMBER').replace(/[^\d+]/g, ''),
     appUrl: env('KIPPS_APP_URL', 'https://app.kipps.ai').replace(/\/+$/, ''),
     callMode: env('VOICE_CALLS', 'browser').toLowerCase() === 'phone' ? 'phone' : 'browser',
     welcomeCall: env('WELCOME_CALL', 'on').toLowerCase() !== 'off',

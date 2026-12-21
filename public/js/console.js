@@ -46,7 +46,7 @@
     'GET /api/v1/contacts/contacts/': 'Dedupe: find contact by phone',
     'PATCH /api/v1/contacts/contacts/{id}/': 'Stage, tags, score, counsellor updates',
     'POST /campaign/webhook/{campaign}/inbound/': 'Start WhatsApp agent / voice call',
-    'POST /speech/phone-call/': 'Voice agent calls the student',
+    'POST /speech/outbound-sip-call/': 'Voice agent calls the student',
     'POST /campaign/webhook/{campaign}/{node}/inbound/': 'Enter workflow at a follow-up node',
     'GET /integrations/whatsapp-conversation-by-number/': 'Read WhatsApp replies',
     'GET /api/v1/contacts/view-details/{phone}/': 'Read AI qualification tags',
