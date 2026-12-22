@@ -9,35 +9,33 @@
 
 ## Demo video
 
-**▶ Watch the 5-minute walkthrough: [YOUTUBE_LINK](YOUTUBE_LINK)**
+<a href="YOUTUBE_LINK"><img src="docs/screens/video-thumbnail.jpg" alt="Watch the AdmitFlow demo video" width="100%"></a>
 
-The video shows the full flow live: enquiry form → Kipps contact → real phone call from Aria (Kipps voice agent) → WhatsApp chat with Aria (qualification, brochure, scholarship) → our counsellor console → the setup inside the Kipps dashboard.
+**Click the picture to watch the 5-minute walkthrough on YouTube.** It shows the full flow live: enquiry form → Kipps contact → real phone call from Aria (Kipps voice agent) → WhatsApp chat with Aria (qualification, brochure, scholarship) → our counsellor console → the setup inside the Kipps dashboard.
 
-![Counsellor console, live](docs/screens/console-live.gif)
+<img src="docs/screens/console-live.gif" alt="Counsellor console, live" width="100%">
 
 ## Screenshots
 
 ### UI: what the student sees
 
-| Enquiry page (3 steps, English / हिंदी / తెలుగు) | Thank-you call from Aria (Kipps voice agent) |
-|---|---|
-| ![Enquiry form](docs/screens/1-enquiry-form.jpg) | ![Voice call](docs/screens/2-voice-call.jpg) |
-| **WhatsApp chat with Aria (Kipps WhatsApp agent)** | **Brochure PDF sent on WhatsApp** |
-| ![WhatsApp chat](docs/screens/3-whatsapp-chat.jpg) | ![Brochure](docs/screens/4-brochure.jpg) |
+<table>
+<tr><td width="50%" valign="top"><b>Enquiry page (3 steps, English / हिंदी / తెలుగు)</b><br><img src="docs/screens/1-enquiry-form.jpg" alt="Enquiry page (3 steps, English / हिंदी / తెలుగు)" width="100%"></td><td width="50%" valign="top"><b>Thank-you call from Aria (Kipps voice agent)</b><br><img src="docs/screens/2-voice-call.jpg" alt="Thank-you call from Aria (Kipps voice agent)" width="100%"></td></tr>
+<tr><td width="50%" valign="top"><b>WhatsApp chat with Aria (Kipps WhatsApp agent)</b><br><img src="docs/screens/3-whatsapp-chat.jpg" alt="WhatsApp chat with Aria (Kipps WhatsApp agent)" width="100%"></td><td width="50%" valign="top"><b>Brochure PDF sent on WhatsApp</b><br><img src="docs/screens/4-brochure.jpg" alt="Brochure PDF sent on WhatsApp" width="100%"></td></tr>
+</table>
 
 ### Backend: our Node.js server and the counsellor console
 
-| Overview: funnel, AI lead scoring, live activity | Pipeline by stage |
-|---|---|
-| ![Console](docs/screens/5-counsellor-console.jpg) | ![Pipeline](docs/screens/6-pipeline.jpg) |
+<table>
+<tr><td width="50%" valign="top"><b>Overview: funnel, AI lead scoring, live activity</b><br><img src="docs/screens/5-counsellor-console.jpg" alt="Overview: funnel, AI lead scoring, live activity" width="100%"></td><td width="50%" valign="top"><b>Pipeline by stage</b><br><img src="docs/screens/6-pipeline.jpg" alt="Pipeline by stage" width="100%"></td></tr>
+</table>
 
 ### Backend: inside Kipps.AI
 
-| WhatsApp agent "Aria – Admissions" (GPT-4.1) | Voice agent "Aria – Voice" |
-|---|---|
-| ![WhatsApp agent](docs/screens/7-kipps-whatsapp-agent.jpg) | ![Voice agent](docs/screens/8-kipps-voice-agent.jpg) |
-| **Campaign "Admission-Lead-Nurturer" (API trigger)** | |
-| ![Campaign](docs/screens/9-kipps-campaign.jpg) | |
+<table>
+<tr><td width="50%" valign="top"><b>WhatsApp agent "Aria – Admissions" (GPT-4.1)</b><br><img src="docs/screens/7-kipps-whatsapp-agent.jpg" alt="WhatsApp agent Aria – Admissions (GPT-4.1)" width="100%"></td><td width="50%" valign="top"><b>Voice agent "Aria – Voice"</b><br><img src="docs/screens/8-kipps-voice-agent.jpg" alt="Voice agent Aria – Voice" width="100%"></td></tr>
+<tr><td width="50%" valign="top"><b>Campaign "Admission-Lead-Nurturer" (API trigger)</b><br><img src="docs/screens/9-kipps-campaign.jpg" alt="Campaign Admission-Lead-Nurturer (API trigger)" width="100%"></td><td></td></tr>
+</table>
 
 ---
 
