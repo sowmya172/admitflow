@@ -5,7 +5,9 @@
 
 **Track:** Sales / Marketing · **Built with:** Kipps.AI Contacts + WhatsApp Agent + Voice, Node.js
 
-**▶ [Demo video (4:59)](https://youtu.be/p3huVBZ5b5s)** · [Screenshots](#screenshots) · [How we used Kipps.AI](#4-how-we-used-kippsai) · [Run it](#6-running-it)
+<a href="https://youtu.be/p3huVBZ5b5s"><img src="docs/screens/video-thumbnail.jpg" alt="Watch the AdmitFlow demo video" width="100%"></a>
+
+<p align="center"><b>▶ Click the picture to watch the 5-minute demo</b></p>
 
 ### In 30 seconds
 
@@ -26,11 +28,7 @@
 
 ![Architecture](docs/architecture.svg)
 
-## Demo video
-
-<a href="https://youtu.be/p3huVBZ5b5s"><img src="docs/screens/video-thumbnail.jpg" alt="Watch the AdmitFlow demo video" width="100%"></a>
-
-**Click the picture to watch the 5-minute walkthrough on YouTube.** It shows the full flow live: enquiry form → Kipps contact → real phone call from Aria (Kipps voice agent) → WhatsApp chat with Aria (qualification, brochure, scholarship) → our counsellor console → the setup inside the Kipps dashboard.
+## See it working
 
 <img src="docs/screens/console-live.gif" alt="Counsellor console, live" width="100%">
 
