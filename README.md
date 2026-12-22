@@ -354,7 +354,7 @@ admitflow/
     ├── architecture.svg           Architecture diagram
     ├── screens/                   Screenshots, console GIF and video thumbnail used in this README
     ├── aria-agent-instructions.md WhatsApp and voice agent instructions used in Kipps
-    └── kipps-bug-reports.md       Kipps issues we reported
+    └── kipps-bug-reports.md       Kipps issues we found
 ```
 
 ### API
@@ -381,7 +381,7 @@ admitflow/
 
 ## 10. Kipps bug reports
 
-We reported 8 reproducible Kipps API and platform issues found while building this: see [docs/kipps-bug-reports.md](docs/kipps-bug-reports.md).
+We found and documented 8 reproducible Kipps API and platform issues while building this, with steps to reproduce: see [docs/kipps-bug-reports.md](docs/kipps-bug-reports.md).
 
 ## 11. What's next
 

@@ -1,6 +1,6 @@
 # Kipps.AI bug reports
 
-Issues found while building AdmitFlow and reported to the Kipps team. `XXXXXXXXXX` stands for any test number; no credentials or personal data are included.
+Issues found while building AdmitFlow, written up with steps to reproduce so the Kipps team can check them. `XXXXXXXXXX` stands for any test number; no credentials or personal data are included.
 
 ## 1. Conversation search doesn't find numbers in the format the Contacts API stores
 - **Steps:** create a contact through POST /api/v1/contacts/contacts/ (phone_number is stored as +91XXXXXXXXXX), chat with the WhatsApp agent from that number, then call
