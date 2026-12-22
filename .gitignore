@@ -3,3 +3,6 @@ data/
 .env
 *.log
 .DS_Store
+
+# Private submission notes
+form-answers.md

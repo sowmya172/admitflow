@@ -281,7 +281,11 @@ admitflow/
 - **Phone call results stay in Kipps.** The outbound call API returns no call id, so in phone mode the conversation is read in Kipps **Call Logs**. The Hot / Warm / Cold score comes from the WhatsApp answers.
 - **One call per enquiry in phone mode.** If the thank-you call was already placed, a silent student isn't called a second time. Set `WELCOME_CALL=off` to use the call purely as the no-reply fallback.
 
-## 10. What's next
+## 10. Kipps bug reports
+
+We reported 8 reproducible Kipps API and platform issues found while building this: see [docs/kipps-bug-reports.md](docs/kipps-bug-reports.md).
+
+## 11. What's next
 
 - Read counsellor availability from calendars and book the call slot directly in WhatsApp.
 - Fee payment link + EMI options for hot leads.
