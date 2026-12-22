@@ -5,6 +5,25 @@
 
 **Track:** Sales / Marketing · **Built with:** Kipps.AI Contacts + WhatsApp Agent + Voice, Node.js
 
+**▶ [Demo video (4:59)](https://youtu.be/p3huVBZ5b5s)** · [Screenshots](#screenshots) · [How we used Kipps.AI](#4-how-we-used-kippsai) · [Run it](#6-running-it)
+
+### In 30 seconds
+
+1. A student fills our enquiry form (English / हिंदी / తెలుగు). Our server saves them as a **Kipps contact** with custom fields and tags, and starts the **Kipps campaign** through its API trigger.
+2. **Aria, the Kipps voice agent,** calls the student seconds later to say thank you and offer the brochure.
+3. **Aria, the Kipps WhatsApp agent,** asks 3 questions (intent, budget, timeline) and the lead is scored **Hot / Warm / Cold**.
+4. Warm leads get the brochure and a scholarship check automatically, silent leads get reminders and a voice call, and Hot leads go to a counsellor who takes over the same chat in the **Kipps Inbox** (with an SLA escalation to the head counsellor).
+
+### UI and backend at a glance
+
+| | Part | What it does |
+|---|---|---|
+| **UI** | Enquiry page (`/`) | 3-step form in 3 languages; one tap to continue on WhatsApp |
+| **UI** | WhatsApp chat + phone call | Where the student talks to Aria (Kipps agents) |
+| **UI** | Counsellor console (`/console`) | Live funnel, AI lead scoring, activity feed, pipeline, follow-ups, Kipps API log |
+| **Backend** | Node.js + Express server | REST API, validation, workflow engine (save → AI action → decide → follow up → escalate), scheduler, live updates (SSE) |
+| **Backend** | Kipps.AI | Contacts (CRM), campaign workflow, WhatsApp AI agent (GPT-4.1), voice agent, Inbox handoff |
+
 ![Architecture](docs/architecture.svg)
 
 ## Demo video
@@ -164,7 +183,7 @@ This is the exact setup used for the demo.
 Fill `.env` and run `npm run setup:kipps`. It creates 8 custom fields (`course`, `city`, `intake`, `preferred_language`, `stage`, `lead_score`, `lead_temperature`, `counsellor`) and the tags (`admission-enquiry`, `hot` / `warm` / `cold`, `escalated`, `sla-breach`, `voice-fallback`, `applied`, `lost`, `lang-en` / `lang-hi` / `lang-te`).
 
 **2. WhatsApp AI agent ("Aria – Admissions")**
-Create a WhatsApp agent on the institute number and paste [docs/aria-agent-instructions.md](docs/aria-agent-instructions.md) into **Default Instructions**. Aria greets the student, asks the three qualifying questions in their language, classifies Hot / Warm / Cold, sends the brochure and matching scholarship tier, and hands off to a counsellor. Turn on **AI Follow-up When Customer Goes Quiet** so Kipps nudges students who stop mid-chat. Use a fast model (Flash / Flash-Lite) and temperature 0.3.
+Create a WhatsApp agent on the institute number and paste [docs/aria-agent-instructions.md](docs/aria-agent-instructions.md) into **Default Instructions**. Aria greets the student, asks the three qualifying questions in their language, classifies Hot / Warm / Cold, sends the brochure and matching scholarship tier, and hands off to a counsellor. Turn on **AI Follow-up When Customer Goes Quiet** so Kipps nudges students who stop mid-chat. We run it on OpenAI GPT-4.1 (selected in the agent's Model settings) with temperature 0.3.
 
 **3. Workflow campaign**
 
