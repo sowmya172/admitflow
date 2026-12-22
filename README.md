@@ -214,6 +214,11 @@ Delays are configurable. Use `TIME_UNIT=seconds` for a live demo and `TIME_UNIT=
 
 | Variable | Purpose |
 |---|---|
+| `PORT` | Port to run on (default `4000`) |
+| `KIPPS_MODE` | `auto` (live when a key is set), `demo` or `live` |
+| `KIPPS_APP_URL` | Kipps web app address used for browser calls (default `https://app.kipps.ai`) |
+| `KIPPS_BASE_URL` | Kipps API address (default `https://backend.kipps.ai`) |
+| `POLL_SECONDS` | How often to read new WhatsApp replies from Kipps in live mode (default `5`) |
 | `KIPPS_API_KEY`, `KIPPS_AUTH_SCHEME` | Developer API key, sent as `Authorization: Api-Key <key>` |
 | `KIPPS_USERNAME`, `KIPPS_PASSWORD` | Alternative JWT login |
 | `KIPPS_CAMPAIGN_UUID` | WhatsApp campaign with a webhook trigger |
@@ -230,7 +235,7 @@ Delays are configurable. Use `TIME_UNIT=seconds` for a live demo and `TIME_UNIT=
 | `INSTITUTE_NAME`, `BROCHURE_URL`, `APPLY_URL` | Institute name and the links sent in follow-ups (a sample brochure is in `public/brochure.pdf`) |
 | `WEBHOOK_SECRET` | Shared secret for `/api/webhooks/kipps` |
 | `COUNSELLORS`, `HEAD_COUNSELLOR` | `name:whatsapp:kipps_user_uuid` list |
-| `TIME_UNIT`, `NO_REPLY_WAIT`, `BROCHURE_DELAY`, `FEE_REMINDER_DELAY`, `DEADLINE_NUDGE_DELAY`, `COUNSELLOR_SLA`, `COLD_REENGAGE_DELAY`, `FINAL_TIMEOUT` | Follow-up timing |
+| `TIME_UNIT`, `NO_REPLY_WAIT`, `QUALIFY_NUDGE_DELAY`, `BROCHURE_DELAY`, `FEE_REMINDER_DELAY`, `DEADLINE_NUDGE_DELAY`, `COUNSELLOR_SLA`, `COLD_REENGAGE_DELAY`, `FINAL_TIMEOUT` | Follow-up timing |
 | `ADMIN_TOKEN` | Locks the console and admin APIs |
 
 ---
@@ -254,7 +259,7 @@ admitflow/
 ├── server/
 │   ├── index.js        Express app, REST API, security headers, rate limits
 │   ├── engine.js       Workflow engine: stages, decisions, scheduler, escalation, voice fallback
-│   ├── kipps.js        Kipps API client (contacts, campaigns, conversations) + masked request log
+│   ├── kipps.js        Kipps API client (contacts, campaigns, conversations, voice calls) + masked request log
 │   ├── qualifier.js    Multilingual answer parsing, intent detection, lead scoring
 │   ├── messages.js     WhatsApp copy in English, Hindi, Telugu
 │   ├── simulator.js    Demo-mode student personas
@@ -262,12 +267,18 @@ admitflow/
 │   ├── events.js       Server-sent events
 │   └── config.js       Environment config
 ├── public/
-│   ├── index.html      Student enquiry page
+│   ├── index.html      Student enquiry page (form, call screen, WhatsApp buttons)
 │   ├── console.html    Counsellor console
-│   ├── css/, js/, img/
-├── scripts/setup-kipps.js   Creates custom fields + tags in Kipps
+│   ├── brochure.pdf    Sample course brochure
+│   └── css/, js/, img/
+├── scripts/
+│   ├── setup-kipps.js  Creates custom fields + tags in Kipps
+│   └── selftest.js     End-to-end check (npm run check)
 ├── kipps/campaign-workflow.json   Kipps campaign workflow export (secret redacted)
-└── docs/architecture.svg
+└── docs/
+    ├── architecture.svg           Architecture diagram
+    ├── aria-agent-instructions.md WhatsApp and voice agent instructions used in Kipps
+    └── kipps-bug-reports.md       Kipps issues we reported
 ```
 
 ### API
@@ -278,6 +289,8 @@ admitflow/
 | `POST` | `/api/webhooks/kipps` | Events from Kipps (secret) |
 | `GET` | `/api/leads`, `/api/leads/:id`, `/api/stats`, `/api/jobs`, `/api/activity`, `/api/kipps-log` | Console data |
 | `GET` | `/api/stream` | Live updates (SSE) |
+| `GET` | `/api/config` | Public page settings (institute, courses, WhatsApp number, voice mode) |
+| `GET`, `POST` | `/api/calls/:ref` | Browser call status and call events from the enquiry page (rate limited) |
 | `POST` | `/api/leads/:id/actions` | `called`, `applied`, `lost`, `escalate`, `voice` |
 | `POST` | `/api/leads/:id/reply` | Demo only: reply as the student |
 | `POST` | `/api/demo/simulate`, `/api/demo/reset` | Demo only |
