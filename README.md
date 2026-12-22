@@ -28,6 +28,18 @@
 
 ![Architecture](docs/architecture.svg)
 
+### Contents
+
+- [See it working](#see-it-working) · [Screenshots](#screenshots)
+- [1. The problem](#1-the-problem) · [2. The solution](#2-the-solution) · [Hackathon checklist](#hackathon-checklist)
+- [3. Workflow and decision logic](#3-workflow-and-decision-logic)
+- [4. How we used Kipps.AI](#4-how-we-used-kippsai) · [Setting up the Kipps side](#setting-up-the-kipps-side)
+- [5. Escalation and handoff design](#5-escalation-and-handoff-design)
+- [6. Running it](#6-running-it) · [Try it in 2 minutes](#try-it-in-2-minutes) · [Environment variables](#environment-variables)
+- [7. Security](#7-security) · [8. Project structure](#8-project-structure) · [9. Known limits](#9-known-limits) · [10. Kipps bug reports](#10-kipps-bug-reports)
+
+**Tech stack:** Node.js 18+, Express, vanilla HTML/CSS/JS, Server-Sent Events, JSON file store · **Kipps.AI:** Contacts API, campaign workflow (API trigger + WhatsApp template node), WhatsApp AI agent, voice agent, Inbox
+
 ## See it working
 
 <img src="docs/screens/console-live.gif" alt="Counsellor console, live" width="100%">
@@ -242,6 +254,22 @@ npm start
 | `http://localhost:4000/` | Student enquiry page |
 | `http://localhost:4000/console` | Counsellor console |
 
+### Try it in 2 minutes
+
+**Demo mode (no Kipps account needed)**
+1. `npm install` then `npm start`.
+2. Open `http://localhost:4000/console` in one tab and `http://localhost:4000/` in another.
+3. On the enquiry page, fill the 3 steps (pick हिंदी or తెలుగు to see the other languages) and submit.
+4. In the console, the new lead appears in **Live activity** and the **Pipeline**. Open it and reply as the student in the WhatsApp preview: answer `1`, `1`, `1` for a Hot lead, or `3`, `3`, `3` for a Cold one.
+5. Watch the score, stage, follow-ups and counsellor assignment update, and open the **Kipps API** tab to see every request that would go to Kipps.
+6. Or click **Simulate enquiries** to create hot / warm / cold / silent students in all three languages at once.
+
+**Live mode (with Kipps)**
+1. `copy .env.example .env` (Windows) or `cp .env.example .env`, then fill `KIPPS_API_KEY`, `KIPPS_CAMPAIGN_UUID`, `KIPPS_TRIGGER_NODE`, `KIPPS_VOICE_AGENT_ID` and `WHATSAPP_NUMBER`.
+2. `npm run setup:kipps` once, to create the custom fields and tags.
+3. Set up the two agents and the campaign as in [Setting up the Kipps side](#setting-up-the-kipps-side).
+4. `npm start`. The console shows **Live · Kipps connected**. Submit the form with your own WhatsApp number: the contact appears in Kipps Contacts, Aria calls you, and the WhatsApp chat starts.
+
 ### Checking that everything works
 
 ```bash
@@ -324,6 +352,7 @@ admitflow/
 ├── kipps/campaign-workflow.json   Kipps campaign workflow export (secret redacted)
 └── docs/
     ├── architecture.svg           Architecture diagram
+    ├── screens/                   Screenshots, console GIF and video thumbnail used in this README
     ├── aria-agent-instructions.md WhatsApp and voice agent instructions used in Kipps
     └── kipps-bug-reports.md       Kipps issues we reported
 ```
