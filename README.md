@@ -7,6 +7,38 @@
 
 ![Architecture](docs/architecture.svg)
 
+## Demo video
+
+**▶ Watch the 5-minute walkthrough: [YOUTUBE_LINK](YOUTUBE_LINK)**
+
+The video shows the full flow live: enquiry form → Kipps contact → real phone call from Aria (Kipps voice agent) → WhatsApp chat with Aria (qualification, brochure, scholarship) → our counsellor console → the setup inside the Kipps dashboard.
+
+![Counsellor console, live](docs/screens/console-live.gif)
+
+## Screenshots
+
+### UI: what the student sees
+
+| Enquiry page (3 steps, English / हिंदी / తెలుగు) | Thank-you call from Aria (Kipps voice agent) |
+|---|---|
+| ![Enquiry form](docs/screens/1-enquiry-form.jpg) | ![Voice call](docs/screens/2-voice-call.jpg) |
+| **WhatsApp chat with Aria (Kipps WhatsApp agent)** | **Brochure PDF sent on WhatsApp** |
+| ![WhatsApp chat](docs/screens/3-whatsapp-chat.jpg) | ![Brochure](docs/screens/4-brochure.jpg) |
+
+### Backend: our Node.js server and the counsellor console
+
+| Overview: funnel, AI lead scoring, live activity | Pipeline by stage |
+|---|---|
+| ![Console](docs/screens/5-counsellor-console.jpg) | ![Pipeline](docs/screens/6-pipeline.jpg) |
+
+### Backend: inside Kipps.AI
+
+| WhatsApp agent "Aria – Admissions" (GPT-4.1) | Voice agent "Aria – Voice" |
+|---|---|
+| ![WhatsApp agent](docs/screens/7-kipps-whatsapp-agent.jpg) | ![Voice agent](docs/screens/8-kipps-voice-agent.jpg) |
+| **Campaign "Admission-Lead-Nurturer" (API trigger)** | |
+| ![Campaign](docs/screens/9-kipps-campaign.jpg) | |
+
 ---
 
 ## 1. The problem
