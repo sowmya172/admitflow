@@ -9,7 +9,7 @@
 
 ## Demo video
 
-<a href="YOUTUBE_LINK"><img src="docs/screens/video-thumbnail.jpg" alt="Watch the AdmitFlow demo video" width="100%"></a>
+<a href="https://youtu.be/p3huVBZ5b5s"><img src="docs/screens/video-thumbnail.jpg" alt="Watch the AdmitFlow demo video" width="100%"></a>
 
 **Click the picture to watch the 5-minute walkthrough on YouTube.** It shows the full flow live: enquiry form → Kipps contact → real phone call from Aria (Kipps voice agent) → WhatsApp chat with Aria (qualification, brochure, scholarship) → our counsellor console → the setup inside the Kipps dashboard.
 
