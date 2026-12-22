@@ -183,10 +183,10 @@ Every variable in the webhook body (`first_name`, `course`, `city`, `intake`, `p
 Requirements: **Node.js 18+**
 
 ```bash
-git clone <this repo>
+git clone https://github.com/sowmya172/admitflow.git
 cd admitflow
 npm install
-cp .env.example .env      # optional: works without it in demo mode
+cp .env.example .env      # optional (Windows: copy .env.example .env); works without it in demo mode
 npm start
 ```
 
