@@ -53,6 +53,8 @@ AdmitFlow is a fully automated admission desk that runs on **Kipps Contacts as t
 flowchart LR
   A[Enquiry form / ad] -->|POST /api/enquiries| B[(Kipps contact<br/>stage: New Enquiry)]
   B --> C[WhatsApp agent starts<br/>stage: WhatsApp Sent]
+  B --> T[Aria voice agent calls<br/>to say thank you]
+  T -->|student taps Get the brochure| C
   C -->|no reply in window| V[Voice agent call<br/>stage: Voice Follow-up]
   C -->|replies| Q[3 qualifying questions<br/>stage: Qualifying]
   Q --> S{AI score}
@@ -150,7 +152,14 @@ no_reply_voice (API / Webhook trigger) ──Received──► voice_call (Phone
 **4. Who starts the chat**
 WhatsApp only lets a business start a conversation with an approved template, and Meta delivers those only when the business account has a payment method. So the success page also shows **Continue on WhatsApp**: a `wa.me` link with the student's name and course pre-filled. The student taps Send, the chat is student-initiated (free, any time of day), and Aria replies straight away. Set `WHATSAPP_NUMBER` to show the button. Both paths end in the same Aria conversation, so nothing else changes.
 
-**5. Optional follow-up nodes**
+**5. Voice agent ("Aria – Voice")**
+Create a voice agent in Kipps and paste the voice part of [docs/aria-agent-instructions.md](docs/aria-agent-instructions.md) into its **Welcome Message** and **Agent Instructions**. Copy its id into `KIPPS_VOICE_AGENT_ID`.
+- **Browser calls (free):** keep `VOICE_CALLS=browser`. Aria rings on the enquiry page and the student talks to her from the browser.
+- **Phone calls:** buy a number under the agent's **Phone Numbers** tab (it can be paid with credits), link it to the agent for outbound calls, then set `VOICE_CALLS=phone` and `KIPPS_PHONE_NUMBER=+91…`. Aria rings the student's phone a few seconds after the form, between `VOICE_CALL_HOURS`.
+
+During the call Aria answers questions and asks the same three questions. When the student wants details in writing, she asks them to tap **Get the brochure on WhatsApp**, and the WhatsApp agent replies with the brochure, fee and scholarships.
+
+**6. Optional follow-up nodes**
 To have Kipps send AdmitFlow's own follow-ups (brochure, fee reminder, deadline nudge, counsellor alert) on WhatsApp, add a template node per follow-up and put its node id in `KIPPS_NODE_BROCHURE`, `KIPPS_NODE_FEE_REMINDER`, `KIPPS_NODE_DEADLINE`, `KIPPS_NODE_REENGAGE`, `KIPPS_NODE_COUNSELLOR_ALERT` (or one generic `KIPPS_NODE_MESSAGE` node that sends `{{message}}`). Without them, Aria covers the brochure and scholarship follow-ups inside the chat and AdmitFlow still tracks every stage on the contact.
 
 Restart after editing `.env`. The console sidebar shows **Live · Kipps connected**.
